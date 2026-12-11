@@ -7,7 +7,7 @@
 # context), and does nothing at all when the binary is missing. Loom's design
 # constraint 7: degrade, never block.
 #
-# The binary lookup mirrors bin/loom-mcp and has to stay in step with it; a
+# The binary lookup mirrors scripts/loom-mcp and has to stay in step with it; a
 # test checks that both name the same install locations. It is repeated here
 # rather than shared because loom-mcp's lookup reports to the user and exits,
 # which is right for a server that failed to start and wrong for a hook.

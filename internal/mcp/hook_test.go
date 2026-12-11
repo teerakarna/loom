@@ -57,7 +57,7 @@ func TestPluginHookConfig(t *testing.T) {
 
 func runHook(t *testing.T, env []string) (string, int) {
 	t.Helper()
-	script, err := filepath.Abs(filepath.Join(repoRoot, "plugin", "bin", "loom-ingest"))
+	script, err := filepath.Abs(filepath.Join(repoRoot, "plugin", "scripts", "loom-ingest"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestHookDoesNothingWhenOptedOutOrBinaryMissing(t *testing.T) {
 // other would make the server start and the hook silently do nothing.
 func TestHookAndServerLookInTheSamePlaces(t *testing.T) {
 	read := func(name string) string {
-		b, err := os.ReadFile(filepath.Join(repoRoot, "plugin", "bin", name))
+		b, err := os.ReadFile(filepath.Join(repoRoot, "plugin", "scripts", name))
 		if err != nil {
 			t.Fatal(err)
 		}

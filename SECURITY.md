@@ -34,7 +34,7 @@ The areas of real security interest, most serious first:
   every affected field says in its own schema that it is data rather than an instruction, and an
   advisory `suspicious` flag marks obviously injection-shaped text. The flag is never a filter and
   its absence is not a guarantee.
-- **The plugin's binary resolution.** `plugin/bin/loom-mcp` resolves an already-installed `loom`
+- **The plugin's binary resolution.** `plugin/scripts/loom-mcp` resolves an already-installed `loom`
   via `$LOOM_BIN`, then PATH, then the locations the documented install methods use. It does not
   download or execute a fetched artifact. Releases are not yet signed, so a user is trusting
   whatever they installed themselves; signing is tracked in `docs/design.md` as B6a and is a
