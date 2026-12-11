@@ -82,6 +82,8 @@ each was tried. Those three are covered by `internal/mcp/plugin_test.go` instead
 It does not fetch or verify a binary. An earlier version of this file said the install step would
 "fetch the matching platform binary and verify it, refusing an unverified one rather than falling
 back". That describes something worth building, but it requires signed releases to verify against,
-and there are none yet (B6a). Shipping a fetch step with no signature to check would be the shape of
-supply-chain safety without the substance, so the plugin resolves a binary you installed yourself
-and is explicit that this is what it is doing.
+and there were none when the plugin was built. Shipping a fetch step with no signature to check
+would have been the shape of supply-chain safety without the substance, so the plugin resolves a
+binary you installed yourself and is explicit that this is what it is doing. Releases have been
+signed since (B6a): `checksums.txt` carries a cosign bundle and each release's notes give the
+command to verify it. The fetch step has still not been built.

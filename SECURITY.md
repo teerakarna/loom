@@ -36,9 +36,11 @@ The areas of real security interest, most serious first:
   its absence is not a guarantee.
 - **The plugin's binary resolution.** `plugin/scripts/loom-mcp` resolves an already-installed `loom`
   via `$LOOM_BIN`, then PATH, then the locations the documented install methods use. It does not
-  download or execute a fetched artifact. Releases are not yet signed, so a user is trusting
-  whatever they installed themselves; signing is tracked in `docs/design.md` as B6a and is a
-  prerequisite for distributing binaries to strangers.
+  download or execute a fetched artifact, and it does not check a signature, so a user is trusting
+  whatever they installed themselves. Release archives can be verified by hand: each release's
+  `checksums.txt` is keyless-signed with cosign (`checksums.txt.bundle`), and the release notes
+  give the `cosign verify-blob` command. A `go install` build comes from source and has no
+  signature to check.
 
 `loom serve` speaks MCP over stdio only, as a subprocess of the client that spawned it. There is no
 daemon, no socket and no listening port.

@@ -506,7 +506,7 @@ them. A diff-and-decide pattern applied to assets.
   This paragraph used to end "its install step fetches the matching platform binary and verifies it,
   refusing an unverified one rather than falling back", and listed hooks and an Advisor skill among
   the contents. All three were wrong by the time B6c was built: the hooks and the skill had been
-  cut, and verifying a download needs signatures to verify against, which B6a has not shipped. Left
+  cut, and verifying a download needs signatures to verify against, which B6a had not shipped. Left
   here as a correction rather than edited away, because a doc that quietly rewrites its own promises
   is exactly what this project keeps telling other people not to do.
 - Release integrity: goreleaser, SHA256 checksums, cosign keyless signing, SBOM per release. A tool
@@ -814,9 +814,10 @@ Three things came out of building it that the scope above did not anticipate:
   actually put it, and says so in words when it finds nothing.
 
 - **The plugin does not fetch or verify a binary**, which is what "Distribution" below said it
-  would. That needs signed releases to verify against and there are none (B6a). A fetch step with
-  no signature to check would be the shape of supply-chain safety without the substance. It
-  resolves a binary the user installed and is explicit that this is what it does.
+  would. That needed signed releases to verify against and there were none when this was built. A
+  fetch step with no signature to check would have been the shape of supply-chain safety without
+  the substance. It resolves a binary the user installed and is explicit that this is what it does.
+  B6a has since shipped signed releases; the fetch step has still not been built.
 
 - **`claude plugin validate --strict` exists**, is first-party, runs unauthenticated, and is now a
   CI job. It checks schema shape only: a manifest pointing at a command that does not exist, a
