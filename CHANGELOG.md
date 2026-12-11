@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.1](https://github.com/teerakarna/loom/compare/v0.8.0...v0.8.1) (2026-12-11)
+
+
+### Fixed
+
+* Go 1.27.5 for four stdlib advisories, plugin launchers out of bin/ ([#160](https://github.com/teerakarna/loom/issues/160)) ([ecf70f2](https://github.com/teerakarna/loom/commit/ecf70f24b7f5fda8e01d9fabf4d713134576fd7b))
+
 ## [0.8.0](https://github.com/teerakarna/loom/compare/v0.7.1...v0.8.0) (2026-11-11)
 
 

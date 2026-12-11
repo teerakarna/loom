@@ -506,7 +506,7 @@ them. A diff-and-decide pattern applied to assets.
   This paragraph used to end "its install step fetches the matching platform binary and verifies it,
   refusing an unverified one rather than falling back", and listed hooks and an Advisor skill among
   the contents. All three were wrong by the time B6c was built: the hooks and the skill had been
-  cut, and verifying a download needs signatures to verify against, which B6a has not shipped. Left
+  cut, and verifying a download needs signatures to verify against, which B6a had not shipped. Left
   here as a correction rather than edited away, because a doc that quietly rewrites its own promises
   is exactly what this project keeps telling other people not to do.
 - Release integrity: goreleaser, SHA256 checksums, cosign keyless signing, SBOM per release. A tool
@@ -810,13 +810,14 @@ Three things came out of building it that the scope above did not anticipate:
   `~/go/bin`, which is on an interactive shell's PATH and is not on the PATH a desktop app inherits
   from the launcher - verified, not assumed. Registering the bare name works from a terminal and
   fails from the app, which is the worst available failure mode because it reads as a Loom bug.
-  `plugin/bin/loom-mcp` checks `$LOOM_BIN`, then PATH, then where the documented install methods
+  `plugin/scripts/loom-mcp` checks `$LOOM_BIN`, then PATH, then where the documented install methods
   actually put it, and says so in words when it finds nothing.
 
 - **The plugin does not fetch or verify a binary**, which is what "Distribution" below said it
-  would. That needs signed releases to verify against and there are none (B6a). A fetch step with
-  no signature to check would be the shape of supply-chain safety without the substance. It
-  resolves a binary the user installed and is explicit that this is what it does.
+  would. That needed signed releases to verify against and there were none when this was built. A
+  fetch step with no signature to check would have been the shape of supply-chain safety without
+  the substance. It resolves a binary the user installed and is explicit that this is what it does.
+  B6a has since shipped signed releases; the fetch step has still not been built.
 
 - **`claude plugin validate --strict` exists**, is first-party, runs unauthenticated, and is now a
   CI job. It checks schema shape only: a manifest pointing at a command that does not exist, a
@@ -2179,7 +2180,7 @@ Shape, and why:
   own `timeout` cannot raise, and a loaded machine would cut ingest off. `Stop` is async so it never
   delays a turn, fires every turn so a long session stays fresh, and a no-op costs about 10ms.
   It does not fire on a user interrupt; the next turn catches up.
-- **Degrade, never block (constraint 7).** `bin/loom-ingest` always exits 0, prints nothing, does
+- **Degrade, never block (constraint 7).** `scripts/loom-ingest` always exits 0, prints nothing, does
   nothing when the binary is absent or `LOOM_NO_HOOK` is set, and caps itself at two minutes
   because async hooks get no timeout from Claude Code.
 - **A brake in the same change (constraint 10).** Ingest is incremental and idempotent, so it
