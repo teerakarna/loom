@@ -32,7 +32,7 @@ does, through the hook below; or run `loom report` once by hand.
 
 ## The ingest hook
 
-`hooks/hooks.json` registers one `Stop` hook, async, running `bin/loom-ingest` after each turn. It
+`hooks/hooks.json` registers one `Stop` hook, async, running `scripts/loom-ingest` after each turn. It
 calls `loom ingest`, which brings the ledger up to date and prints nothing: a no-op takes about 10ms
 and a first ingest of a large history under a second. It always exits 0, does nothing if the binary
 is missing, has its own two-minute cap, and never writes anywhere but Loom's own ledger. Set
@@ -49,7 +49,7 @@ that job through surfaces that exist; a skill on top would have been a third way
 thing. Neither was replaced, so the plugin is thinner than it was specified to be, and this table is
 the honest version. The ingest hook is a different thing from the cut nudge: it prints nothing.
 
-## Why `bin/loom-mcp` instead of just `"command": "loom"`
+## Why `scripts/loom-mcp` instead of just `"command": "loom"`
 
 PATH. Claude Code launches an MCP server with the environment it was launched with. `go install`
 puts the binary in `~/go/bin`, which is on an interactive shell's PATH and is not on the PATH a

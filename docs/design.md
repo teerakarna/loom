@@ -810,7 +810,7 @@ Three things came out of building it that the scope above did not anticipate:
   `~/go/bin`, which is on an interactive shell's PATH and is not on the PATH a desktop app inherits
   from the launcher - verified, not assumed. Registering the bare name works from a terminal and
   fails from the app, which is the worst available failure mode because it reads as a Loom bug.
-  `plugin/bin/loom-mcp` checks `$LOOM_BIN`, then PATH, then where the documented install methods
+  `plugin/scripts/loom-mcp` checks `$LOOM_BIN`, then PATH, then where the documented install methods
   actually put it, and says so in words when it finds nothing.
 
 - **The plugin does not fetch or verify a binary**, which is what "Distribution" below said it
@@ -2179,7 +2179,7 @@ Shape, and why:
   own `timeout` cannot raise, and a loaded machine would cut ingest off. `Stop` is async so it never
   delays a turn, fires every turn so a long session stays fresh, and a no-op costs about 10ms.
   It does not fire on a user interrupt; the next turn catches up.
-- **Degrade, never block (constraint 7).** `bin/loom-ingest` always exits 0, prints nothing, does
+- **Degrade, never block (constraint 7).** `scripts/loom-ingest` always exits 0, prints nothing, does
   nothing when the binary is absent or `LOOM_NO_HOOK` is set, and caps itself at two minutes
   because async hooks get no timeout from Claude Code.
 - **A brake in the same change (constraint 10).** Ingest is incremental and idempotent, so it
