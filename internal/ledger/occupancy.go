@@ -120,6 +120,27 @@ type OccupancyReport struct {
 	CompactionDroppedTokens int64 // sum of per-event PreTokens-PostTokens, deduped
 	CompactionWallClockMs   int64
 	Compactions             []CompactionRow // chronological
+
+	Context ContextReport
+}
+
+// ContextReport is how context size is spread over a ledger's sessions (issue
+// #163): where each session's peak fell, where its responses and cost fell, and
+// at what size compactions fired. Every array is indexed by ingest.ContextBand.
+// Sessions is only those with a recorded peak, so a session whose transcript is
+// gone, or that holds nothing of its own, is not in it and not counted as small.
+//
+// Shares compare volume across every model in the lane. They are not a
+// same-model comparison, and the weighted cost is relative units, not price
+// (issue #141), so a reader must not turn either into money.
+type ContextReport struct {
+	Sessions     int
+	PeakMedian   int64
+	PeakMax      int64
+	PeakByBand   [ingest.NumContextBands]int // sessions whose peak is in the band
+	Responses    [ingest.NumContextBands]int64
+	WeightedCost [ingest.NumContextBands]float64
+	Compactions  [ingest.NumContextBands]int // compactions by their pre-compaction size
 }
 
 // bucketFor classifies a tool name the same way docs/design.md's measured
@@ -196,7 +217,7 @@ func (d *DB) occupancy(lane string) (OccupancyReport, error) {
 	sortToolOutputByBytes(r.ByBucket)
 
 	crows, err := d.sql.Query(`
-		SELECT r.path, c.seq, c.trigger, c.pre_tokens, c.post_tokens, c.duration_ms, c.at
+		SELECT r.path, r.kind, c.seq, c.trigger, c.pre_tokens, c.post_tokens, c.duration_ms, c.at
 		FROM compactions c JOIN runs r ON r.id = c.run_id`+where+`
 		ORDER BY c.at ASC`, args...)
 	if err != nil {
@@ -206,7 +227,8 @@ func (d *DB) occupancy(lane string) (OccupancyReport, error) {
 	for crows.Next() {
 		var c CompactionRow
 		var at sql.NullString // at is nullable - see ledger.go, "at TEXT"
-		if err := crows.Scan(&c.RunPath, &c.Seq, &c.Trigger, &c.PreTokens, &c.PostTokens, &c.DurationMs, &at); err != nil {
+		var kind string
+		if err := crows.Scan(&c.RunPath, &kind, &c.Seq, &c.Trigger, &c.PreTokens, &c.PostTokens, &c.DurationMs, &at); err != nil {
 			return r, err
 		}
 		c.At = at.String
@@ -215,8 +237,74 @@ func (d *DB) occupancy(lane string) (OccupancyReport, error) {
 		r.CompactionCount++
 		r.CompactionDroppedTokens += c.DroppedTokens
 		r.CompactionWallClockMs += c.DurationMs
+		// Placed on the same scale as the session responses beside it, so only a
+		// session's compactions, and only one whose size was recorded: a missing
+		// preTokens is 0 and would read as a compaction at a tiny size.
+		if kind == "session" && c.PreTokens > 0 {
+			r.Context.Compactions[ingest.ContextBand(c.PreTokens)]++
+		}
 	}
-	return r, crows.Err()
+	if err := crows.Err(); err != nil {
+		return r, err
+	}
+	return r, d.contextReport(&r.Context, where, args)
+}
+
+// contextReport fills c from run_context and context_bands, narrowed to a lane
+// by the same where clause as the rest of the occupancy report.
+func (d *DB) contextReport(c *ContextReport, where string, args []any) error {
+	prows, err := d.sql.Query(`
+		SELECT rc.peak_tokens FROM run_context rc JOIN runs r ON r.id = rc.run_id`+where+`
+		ORDER BY rc.peak_tokens`, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = prows.Close() }()
+	var peaks []int64
+	for prows.Next() {
+		var p int64
+		if err := prows.Scan(&p); err != nil {
+			return err
+		}
+		peaks = append(peaks, p)
+		c.PeakByBand[ingest.ContextBand(p)]++
+	}
+	if err := prows.Err(); err != nil {
+		return err
+	}
+	c.Sessions = len(peaks)
+	if len(peaks) > 0 {
+		n := len(peaks)
+		if n%2 == 1 {
+			c.PeakMedian = peaks[n/2]
+		} else {
+			c.PeakMedian = (peaks[n/2-1] + peaks[n/2]) / 2
+		}
+		c.PeakMax = peaks[len(peaks)-1]
+	}
+
+	brows, err := d.sql.Query(`
+		SELECT cb.band, SUM(cb.responses), SUM(cb.weighted_cost)
+		FROM context_bands cb JOIN runs r ON r.id = cb.run_id`+where+`
+		GROUP BY cb.band`, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = brows.Close() }()
+	for brows.Next() {
+		var band int
+		var responses int64
+		var cost float64
+		if err := brows.Scan(&band, &responses, &cost); err != nil {
+			return err
+		}
+		if band < 0 || band >= ingest.NumContextBands {
+			continue // a row written under other band edges is not this build's to place
+		}
+		c.Responses[band] = responses
+		c.WeightedCost[band] = cost
+	}
+	return brows.Err()
 }
 
 // sortToolOutputByBytes orders rows by ResultBytes descending. Small enough

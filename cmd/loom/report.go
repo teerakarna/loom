@@ -456,6 +456,9 @@ func recordOccupancyAndUsage(db *ledger.DB, path string, lookup ledger.AssetLook
 	if err := db.ReplaceDailyUsage(runID, rs.Daily); err != nil {
 		return err
 	}
+	if err := db.ReplaceContext(runID, rs.PeakContext, rs.ContextBands); err != nil {
+		return err
+	}
 	if err := db.InsertCompactions(runID, rs.Compactions); err != nil {
 		return err
 	}

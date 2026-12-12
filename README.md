@@ -10,7 +10,8 @@ session transcripts Claude Code already writes, and never touches a file it did 
 
 **Status: pre-1.0, under active development.** Ingest, ledger and reporting; asset discovery,
 selector and MCP server; the policy table and generated agent definitions; per-lane filtering;
-advisor proposals and the loop that re-measures after one is applied; context occupancy; promotion
+advisor proposals and the loop that re-measures after one is applied; context occupancy, including how
+context size is spread over a session; promotion
 rules over memory stores. See [`docs/design.md`](docs/design.md) for the full design and current
 phase.
 
