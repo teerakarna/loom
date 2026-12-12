@@ -604,7 +604,7 @@ func (d *DB) DeleteRuns(paths []string) ([]string, error) {
 			}
 			return nil, err
 		}
-		for _, table := range []string{"tool_usage", "compactions", "asset_usage", "daily_usage"} {
+		for _, table := range []string{"tool_usage", "compactions", "asset_usage", "daily_usage", "run_context", "context_bands"} {
 			if _, err := tx.Exec(`DELETE FROM `+table+` WHERE run_id = ?`, id); err != nil {
 				return nil, err
 			}

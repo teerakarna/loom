@@ -237,3 +237,35 @@ func TestContextReportCompactionsAreSessionsWithASize(t *testing.T) {
 		t.Errorf("CompactionCount = %d, want 3", occ.CompactionCount)
 	}
 }
+
+// Deleting a run takes its occupancy rows with it, and only its own: a kept run
+// keeps its peak and bands. DeleteRuns' own test covers tool_usage; these two
+// tables were added later and would otherwise be left pointing at a missing run.
+func TestDeleteRunsRemovesContextRows(t *testing.T) {
+	db := openTestDB(t)
+	gone := insertTestRun(t, db, "gone.jsonl")
+	kept := insertTestRun(t, db, "kept.jsonl")
+	for _, id := range []int64{gone, kept} {
+		if err := db.ReplaceContext(id, 90_000, bandsOf(map[int]ingest.BandUsage{2: {Responses: 3, WeightedCost: 5}})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.DeleteRuns([]string{"gone.jsonl"}); err != nil {
+		t.Fatal(err)
+	}
+	count := func(table string, id int64) int {
+		var n int
+		if err := db.sql.QueryRow(`SELECT count(*) FROM `+table+` WHERE run_id = ?`, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, table := range []string{"run_context", "context_bands"} {
+		if n := count(table, gone); n != 0 {
+			t.Errorf("%s still has %d row(s) for the deleted run", table, n)
+		}
+		if n := count(table, kept); n != 1 {
+			t.Errorf("%s has %d row(s) for the kept run, want 1", table, n)
+		}
+	}
+}
