@@ -49,7 +49,7 @@ func printOccupancy(r ledger.OccupancyReport, lane string) {
 		fmt.Printf("Lane: %s\n\n", ingest.LaneDisplay(lane))
 	}
 
-	if len(r.ByTool) == 0 && r.CompactionCount == 0 {
+	if len(r.ByTool) == 0 && r.CompactionCount == 0 && r.Context.Sessions == 0 {
 		fmt.Println("Nothing recorded yet. Run `loom report` to ingest.")
 		return
 	}
@@ -72,6 +72,9 @@ func printOccupancy(r ledger.OccupancyReport, lane string) {
 			fmt.Printf("  %-30s %8d calls  %12s%s\n", t.ToolName, t.Calls, formatBytes(t.ResultBytes), mediaNote(t))
 		}
 	}
+
+	fmt.Println()
+	printContextSize(r.Context)
 
 	fmt.Println()
 	if r.CompactionCount == 0 {
@@ -126,4 +129,37 @@ func formatDuration(ms int64) string {
 		return fmt.Sprintf("%.1fs", s)
 	}
 	return fmt.Sprintf("%.1fmin", s/60)
+}
+
+// printContextSize shows how context size is spread over sessions: where they
+// peaked, where their responses and cost fell, and where compactions fired. A
+// band is an absolute size, so it does not depend on the window.
+func printContextSize(c ledger.ContextReport) {
+	if c.Sessions == 0 {
+		fmt.Println("Context size: no sessions recorded. Run `loom report` to ingest.")
+		return
+	}
+	var responses int64
+	var cost float64
+	for i := 0; i < ingest.NumContextBands; i++ {
+		responses += c.Responses[i]
+		cost += c.WeightedCost[i]
+	}
+	fmt.Printf("Context size, %d session(s): median peak %d tokens, largest %d\n", c.Sessions, c.PeakMedian, c.PeakMax)
+	fmt.Println("  (input + cache read + cache write per response; sessions whose transcript is gone are not counted)")
+	fmt.Printf("  %-10s %9s %10s %10s %10s %12s\n", "band", "peak here", "responses", "% of resp", "% of cost", "compactions")
+	for i := 0; i < ingest.NumContextBands; i++ {
+		fmt.Printf("  %-10s %9d %10d %10s %10s %12d\n", ingest.ContextBandLabel(i),
+			c.PeakByBand[i], c.Responses[i],
+			share(float64(c.Responses[i]), float64(responses)), share(c.WeightedCost[i], cost), c.Compactions[i])
+	}
+	fmt.Println("  (shares are volume across every model, and cost is relative units, not price:")
+	fmt.Println("   see docs/design.md. A resumed session's replayed history is not counted twice.)")
+}
+
+func share(part, whole float64) string {
+	if whole == 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%.0f%%", 100*part/whole)
 }

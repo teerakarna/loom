@@ -218,6 +218,47 @@ identity ingest dedupes on: summing `cumulativeDroppedTokens` (or even the per-e
 across every transcript that contains a given `uuid` inflated an early measurement by 1.7M
 tokens. Count each `uuid` once, attributed to whichever run's ingest recorded it first.
 
+## Context size per response - confirmed (issue #163)
+
+The context size at a turn is `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`
+on that response's usage, counted once per `message.id`. Checked 2026-12-12 on one machine: 115
+session files, about 9,000 responses, one compaction and two resumed files. Small on the two cases
+that matter most, so the rules below are what that sample supports, not more.
+
+- **Only two things lower it.** Across all sessions, every drop of more than 20% between
+  consecutive responses was either a `<synthetic>` response or the one compaction. Setting
+  synthetic responses aside, the compaction was the only such drop.
+- **`<synthetic>` responses must be left out.** A line whose `message.model` is `<synthetic>`
+  (host-injected, for example after an interruption) carries a usage object that is all zeros. It
+  is 31 of about 9,000 responses here. It adds nothing to cost, but counted as a response it lands
+  at context size 0 and pulls the lowest band and any peak or distribution toward zero. In 28 of
+  the 31 the next real response is back at the previous level.
+- **Compaction.** `compactMetadata.preTokens` matches the last response's context size before the
+  boundary to within about 0.5% (980,411 against 975,395), so it can be binned on the same scale as
+  responses. `postTokens` does not match the first response after it: 12,982 against 83,553. The
+  difference is the fixed part (system prompt, tool definitions) re-sent on the next request.
+  `postTokens` measures the summary alone and must not be read as the size a session resumes at.
+  A compaction is a `compact_boundary` line followed by a `user` line with `isCompactSummary: true`.
+- **No `isSidechain` assistant line appears in a top-level session file** (0 of about 9,000).
+  Subagent work is in its own files under `subagents/`, so a session run's occupancy never mixes in
+  an agent's. A filter on `isSidechain` is harmless but is not what separates the two: the file's
+  kind is.
+- **A resumed session starts with a verbatim replay of the original's responses.** Same
+  `message.id`, identical usage in both copies (7 of 7 checked), and the replay is a pure leading
+  prefix of the file. One of the two resumed files was nothing but the replay, with no response of
+  its own. Per-run de-duplication on `message.id` (which `applyEvent` does) does not remove a
+  replay that is also in another file, so a response is counted under two runs for usage and
+  cost: 7 of about 9,000 here (0.08%). **The replay can be recognised inside the one file**: its
+  responses carry the original's `sessionId`, not the resumed file's own (7 of 7 replayed
+  responses differ from the file name, against 0 of 9,062 others). Context bands use that, so a
+  replayed response is left to the original run and a file that is only a replay has no peak.
+  Usage and cost still count it twice, as before; that is not changed here. Based on one resumed
+  pair, so a resumed session of another shape would be worth checking.
+- **A resumed file's first response is the original's first response**, not a fresh start (median
+  first-response context 80,596 for the two resumed files against 60,863 for the other 113). No
+  session file in this sample begins with an `isCompactSummary` line, so that flag does not
+  identify a continuation: a continuation is recognised by its replayed `message.id`s.
+
 ## Tool denial and user feedback
 
 Both design-doc-asserted fields are confirmed real and populated:

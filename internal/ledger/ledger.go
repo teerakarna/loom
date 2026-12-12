@@ -155,6 +155,26 @@ CREATE TABLE IF NOT EXISTS daily_usage (
 	PRIMARY KEY (run_id, day)
 );
 
+-- run_context and context_bands are issue #163's occupancy over a session:
+-- the largest context size a session reached, and how its responses and weighted
+-- cost fall over absolute size bands (ingest.ContextBand). Sessions only, and
+-- only the run's own responses. A run with none has no row in either, which
+-- reads as unknown, never as a peak of 0. At most one run_context row and one row
+-- per band per run, whatever the session's length. Rewritten whole on every
+-- ingest of the run. Integers and a weighted figure only (constraint 6).
+CREATE TABLE IF NOT EXISTS run_context (
+	run_id      INTEGER PRIMARY KEY REFERENCES runs(id),
+	peak_tokens INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS context_bands (
+	run_id        INTEGER NOT NULL REFERENCES runs(id),
+	band          INTEGER NOT NULL,
+	responses     INTEGER NOT NULL,
+	weighted_cost REAL NOT NULL,
+	PRIMARY KEY (run_id, band)
+);
+
 CREATE TABLE IF NOT EXISTS compactions (
 	id                 INTEGER PRIMARY KEY AUTOINCREMENT,
 	run_id             INTEGER NOT NULL REFERENCES runs(id),

@@ -91,6 +91,14 @@ type RunSummary struct {
 	// the ledger reports as undated rather than guessing a day for it.
 	Daily map[string]Usage
 
+	// ContextBands and PeakContext are the run's occupancy: how many responses
+	// were made at each context size, what they cost, and the largest size
+	// reached (issue #163). Sessions only, and only responses that are this
+	// run's own; see recordContext. All zero, not unknown, when a session has
+	// none - the ledger layer is what tells those apart, by writing no row.
+	ContextBands [NumContextBands]BandUsage
+	PeakContext  int64
+
 	// ToolUsage is every tool_result this file recorded (B7b), one entry per
 	// call - not pre-aggregated by tool name, so the ledger layer can dedupe
 	// on each event's own ToolUseID before aggregating. See
@@ -279,6 +287,7 @@ func applyEvent(rs *RunSummary, ev Event) {
 			rs.Daily = map[string]Usage{}
 		}
 		rs.Daily[day] = rs.Daily[day].Add(*ev.Usage)
+		rs.recordContext(ev)
 	}
 
 	// ToolUseCount is deliberately NOT deduplicated: each line carries its

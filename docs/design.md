@@ -1941,6 +1941,22 @@ inside it. It exists because a `Read` of a screenshot counted as "file I/O" and 
 source file, when images stay in context and are re-read from cache on every later turn. Feature
 version 3 re-reads every run once to fill it in. A proposal that acts on it is not built.
 
+**Added 2026-12-12: context size over a session (#163).** `loom context` gains a section on how big
+a session's context gets and where its responses and cost fall. Each response's context size is
+`input + cache read + cache creation`, counted once per `message.id`, and a session run keeps only a
+bounded summary of it: its peak (`run_context`) and, per fixed absolute band, a response count and a
+weighted cost (`context_bands`, eight bands, edges 25k, 50k, 100k, 150k, 200k, 300k, 500k). The bands
+are absolute because the window size is not in the transcript. The section also places each
+compaction on the same scale by the size it fired at (`preTokens`, which matches the last response
+before it to about 0.5%; `postTokens` does not, see `docs/transcript-schema.md`). Two kinds of
+response are left out: the host's `<synthetic>` status lines, whose usage is all zeros, and the
+replay at the head of a resumed session's file, which carries the original's `sessionId` and so is
+recognised inside the one file. A run with nothing of its own has no row, which reads as unknown, not
+as a peak of 0. Shares are volume across every model in the lane, not a same-model comparison, and
+cost is relative units (#141). Feature version 5 re-reads every session once to fill it in. It is
+evidence only: a threshold at which to hand over and start fresh is for a tool outside loom to
+choose, since loom does not prompt (B7d).
+
 #### B7c. Promotion rules as read-only proposals (#41) - BUILT 2026-09-22
 
 Turn the promotion-rules table into code emitting `promote_*` proposals, each carrying evidence and a
