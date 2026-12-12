@@ -1951,7 +1951,8 @@ compaction on the same scale by the size it fired at (`preTokens`, which matches
 before it to about 0.5%; `postTokens` does not, see `docs/transcript-schema.md`). Two kinds of
 response are left out: the host's `<synthetic>` status lines, whose usage is all zeros, and the
 replay at the head of a resumed session's file, which carries the original's `sessionId` and so is
-recognised inside the one file. A run with nothing of its own has no row, which reads as unknown, not
+recognised inside the one file (trusted only when the file's own id appears on some line, so a
+renamed transcript is counted whole, not dropped). A run with nothing of its own has no row, which reads as unknown, not
 as a peak of 0. Shares are volume across every model in the lane, not a same-model comparison, and
 cost is relative units (#141). Feature version 5 re-reads every session once to fill it in. It is
 evidence only: a threshold at which to hand over and start fresh is for a tool outside loom to

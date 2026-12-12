@@ -245,15 +245,18 @@ that matter most, so the rules below are what that sample supports, not more.
   kind is.
 - **A resumed session starts with a verbatim replay of the original's responses.** Same
   `message.id`, identical usage in both copies (7 of 7 checked), and the replay is a pure leading
-  prefix of the file. One of the two resumed files was nothing but the replay, with no response of
-  its own. Per-run de-duplication on `message.id` (which `applyEvent` does) does not remove a
+  prefix of the file. (The original's file and the resumed file share 7 responses; the original
+  has no others, the resumed one has 31 more of its own.) Per-run de-duplication on `message.id` (which `applyEvent` does) does not remove a
   replay that is also in another file, so a response is counted under two runs for usage and
   cost: 7 of about 9,000 here (0.08%). **The replay can be recognised inside the one file**: its
   responses carry the original's `sessionId`, not the resumed file's own (7 of 7 replayed
   responses differ from the file name, against 0 of 9,062 others). Context bands use that, so a
   replayed response is left to the original run and a file that is only a replay has no peak.
-  Usage and cost still count it twice, as before; that is not changed here. Based on one resumed
-  pair, so a resumed session of another shape would be worth checking.
+  The file name is trusted only when the file's own id appears on some line (it did in all 115
+  files here); if it appears on none, as in a renamed or copied transcript, every response is
+  counted rather than all of them dropped. Usage and cost still count a replay twice, as before;
+  that is not changed here. Based on one resumed pair, and no replay-only file was seen, so that
+  case is reasoned, not observed.
 - **A resumed file's first response is the original's first response**, not a fresh start (median
   first-response context 80,596 for the two resumed files against 60,863 for the other 113). No
   session file in this sample begins with an `isCompactSummary` line, so that flag does not

@@ -18,6 +18,7 @@ func resp(id, session, model string, size int64) Event {
 }
 
 func totalResponses(rs *RunSummary) int64 {
+	rs.finalizeContext()
 	var n int64
 	for _, b := range rs.ContextBands {
 		n += b.Responses
@@ -58,6 +59,7 @@ func TestRecordContextBandsPeakAndCost(t *testing.T) {
 	for i, size := range []int64{10_000, 30_000, 31_000, 700_000} {
 		applyEvent(rs, resp(fmt.Sprintf("m%d", i), "own", "claude-opus-5-5", size))
 	}
+	rs.finalizeContext()
 	if rs.ContextBands[0].Responses != 1 || rs.ContextBands[1].Responses != 2 || rs.ContextBands[7].Responses != 1 {
 		t.Errorf("bands = %+v, want 1 in band 0, 2 in band 1, 1 in band 7", rs.ContextBands)
 	}
@@ -104,6 +106,7 @@ func TestRecordContextLeavesOutSyntheticResponses(t *testing.T) {
 	}
 	// The opposite: a real response of size 0 is not synthetic, and is counted.
 	applyEvent(rs, resp("r1", "own", "claude-opus-5-5", 0))
+	rs.finalizeContext()
 	if rs.ContextBands[0].Responses != 1 {
 		t.Errorf("a real response was left out: %+v", rs.ContextBands)
 	}
@@ -111,10 +114,12 @@ func TestRecordContextLeavesOutSyntheticResponses(t *testing.T) {
 
 func TestRecordContextLeavesOutReplayedResponses(t *testing.T) {
 	// A resumed session's file opens with the original's responses, carrying the
-	// original's sessionId. They are the original run's work.
+	// original's sessionId. They are the original run's work. The file's own id is
+	// seen on its own user line, so the name can be trusted.
 	rs := newContextSummary("session", "/p/resumed.jsonl")
 	applyEvent(rs, resp("r1", "original", "m", 80_000))
 	applyEvent(rs, resp("r2", "original", "m", 87_000))
+	applyEvent(rs, Event{Type: "user", SessionID: "resumed"})
 	if totalResponses(rs) != 0 || rs.PeakContext != 0 {
 		t.Errorf("a pure replay was banded: %+v peak %d, want nothing and no peak", rs.ContextBands, rs.PeakContext)
 	}
@@ -122,6 +127,27 @@ func TestRecordContextLeavesOutReplayedResponses(t *testing.T) {
 	applyEvent(rs, resp("n1", "resumed", "m", 106_000))
 	if totalResponses(rs) != 1 || rs.PeakContext != 106_000 {
 		t.Errorf("own work after a replay: %+v peak %d, want 1 response and peak 106000", rs.ContextBands, rs.PeakContext)
+	}
+}
+
+// A transcript that was renamed or copied no longer has its session id as a file
+// name, so the name says nothing about which responses are its own. Dropping them
+// all would make a real session vanish; it counts them all instead.
+func TestRecordContextCountsEverythingWhenTheFileNameIsNotTheSession(t *testing.T) {
+	rs := newContextSummary("session", "/p/backup-of-abc.jsonl")
+	applyEvent(rs, resp("a", "abc", "m", 60_000))
+	applyEvent(rs, resp("b", "abc", "m", 90_000))
+	if got := totalResponses(rs); got != 2 || rs.PeakContext != 90_000 {
+		t.Errorf("renamed file: %d responses peak %d, want 2 and 90000", got, rs.PeakContext)
+	}
+	// The opposite: the same lines in a file that IS named for another session
+	// whose own id is on a line are replays, and are left out.
+	rs = newContextSummary("session", "/p/other.jsonl")
+	applyEvent(rs, resp("a", "abc", "m", 60_000))
+	applyEvent(rs, resp("b", "abc", "m", 90_000))
+	applyEvent(rs, Event{Type: "user", SessionID: "other"})
+	if got := totalResponses(rs); got != 0 {
+		t.Errorf("replay in a file whose own id is present: %d responses, want 0", got)
 	}
 }
 

@@ -127,6 +127,11 @@ type RunSummary struct {
 	// toolNames maps a tool_use id to its tool name, for this file only -
 	// bookkeeping for resolving ToolResults, not part of the output.
 	toolNames map[string]string
+	// ctxBySession and sawOwnID are bookkeeping for ContextBands: occupancy per
+	// sessionId, and whether any line of the file carried the file's own id.
+	// See finalizeContext.
+	ctxBySession map[string]*contextAcc
+	sawOwnID     bool
 
 	// OversizeLines is how many lines exceeded maxLineSize and were dropped.
 	// The file's other lines are still ingested; this is what lets the caller
@@ -219,6 +224,7 @@ func IngestFile(path string) (RunSummary, error) {
 	}
 	// A read error partway through still leaves everything ingested so far
 	// intact - report it, don't discard the partial result.
+	rs.finalizeContext()
 	if readErr != nil {
 		return rs, readErr
 	}
@@ -254,6 +260,9 @@ func (rs *RunSummary) alreadyCounted(id string) bool {
 func applyEvent(rs *RunSummary, ev Event) {
 	if rs.SessionID == "" {
 		rs.SessionID = ev.SessionID
+	}
+	if !rs.sawOwnID && ev.SessionID != "" && ev.SessionID == rs.ownSessionID() {
+		rs.sawOwnID = true
 	}
 	if !ev.Timestamp.IsZero() {
 		if rs.StartedAt.IsZero() || ev.Timestamp.Before(rs.StartedAt) {

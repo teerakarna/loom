@@ -141,9 +141,11 @@ func printContextSize(c ledger.ContextReport) {
 	}
 	var responses int64
 	var cost float64
+	var compactions int
 	for i := 0; i < ingest.NumContextBands; i++ {
 		responses += c.Responses[i]
 		cost += c.WeightedCost[i]
+		compactions += c.Compactions[i]
 	}
 	fmt.Printf("Context size, %d session(s): median peak %d tokens, largest %d\n", c.Sessions, c.PeakMedian, c.PeakMax)
 	fmt.Println("  (input + cache read + cache write per response; sessions whose transcript is gone are not counted)")
@@ -153,6 +155,8 @@ func printContextSize(c ledger.ContextReport) {
 			c.PeakByBand[i], c.Responses[i],
 			share(float64(c.Responses[i]), float64(responses)), share(c.WeightedCost[i], cost), c.Compactions[i])
 	}
+	fmt.Printf("  %-10s %9d %10d %10s %10s %12d\n", "total", c.Sessions, responses, "100%", "100%", compactions)
+	fmt.Println("  (shares are rounded, so a column can miss 100% by a point; compactions are those with a recorded size)")
 	fmt.Println("  (shares are volume across every model, and cost is relative units, not price:")
 	fmt.Println("   see docs/design.md. A resumed session's replayed history is not counted twice.)")
 }

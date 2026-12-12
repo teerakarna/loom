@@ -114,8 +114,8 @@ func TestContextReportDistributionAndLane(t *testing.T) {
 	if all.Context.Sessions != 4 || all.Context.PeakMax != 700_000 {
 		t.Errorf("all lanes: %+v", all.Context)
 	}
-	if all.Context.PeakMedian != 140_000 { // sorted 20k 60k 140k 700k, index 2
-		t.Errorf("PeakMedian = %d, want 140000", all.Context.PeakMedian)
+	if all.Context.PeakMedian != 100_000 { // sorted 20k 60k 140k 700k: the two middle, 60k and 140k, averaged
+		t.Errorf("PeakMedian = %d, want 100000", all.Context.PeakMedian)
 	}
 	if all.Context.PeakByBand[7] != 1 || all.Context.Responses[7] != 4 || all.Context.WeightedCost[7] != 8 {
 		t.Errorf("band 7 = peaks %d responses %d cost %v", all.Context.PeakByBand[7], all.Context.Responses[7], all.Context.WeightedCost[7])
@@ -182,5 +182,58 @@ func TestContextReportSkipsABandOutOfRange(t *testing.T) {
 	occ, _ = db.Occupancy()
 	if occ.Context.Responses[2] != 5 {
 		t.Errorf("an in-range band was not placed: %v", occ.Context.Responses)
+	}
+}
+
+// With an odd number of sessions the median is the middle one, not an average.
+func TestContextReportMedianOfAnOddCount(t *testing.T) {
+	db := openTestDB(t)
+	for i, p := range []int64{20_000, 60_000, 700_000} {
+		id := insertTestRun(t, db, "odd-"+string(rune('a'+i))+".jsonl")
+		if err := db.ReplaceContext(id, p, bandsOf(map[int]ingest.BandUsage{ingest.ContextBand(p): {Responses: 1}})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	occ, _ := db.Occupancy()
+	if occ.Context.PeakMedian != 60_000 {
+		t.Errorf("PeakMedian = %d, want 60000", occ.Context.PeakMedian)
+	}
+}
+
+// The compactions column describes the same runs as the rest of the table, which
+// are sessions, and only compactions whose size was recorded.
+func TestContextReportCompactionsAreSessionsWithASize(t *testing.T) {
+	db := openTestDB(t)
+	sess := insertTestRun(t, db, "s.jsonl")
+	if err := db.InsertRun(RunRecord{Path: "agent.jsonl", Kind: "agent", Model: "claude-sonnet-5"}); err != nil {
+		t.Fatal(err)
+	}
+	agent, err := db.RunIDByPath("agent.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InsertCompactions(sess, []ingest.CompactionEvent{
+		{UUID: "s1", PreTokens: 180_000},
+		{UUID: "s0", PreTokens: 0}, // no recorded size
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InsertCompactions(agent, []ingest.CompactionEvent{{UUID: "a1", PreTokens: 180_000}}); err != nil {
+		t.Fatal(err)
+	}
+	occ, err := db.Occupancy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total int
+	for _, n := range occ.Context.Compactions {
+		total += n
+	}
+	if total != 1 || occ.Context.Compactions[4] != 1 {
+		t.Errorf("Compactions by band = %v, want exactly the session's one at 150k-200k (not the agent's, not the one with no size)", occ.Context.Compactions)
+	}
+	// The overall compaction count is not narrowed by this: all three are still events.
+	if occ.CompactionCount != 3 {
+		t.Errorf("CompactionCount = %d, want 3", occ.CompactionCount)
 	}
 }

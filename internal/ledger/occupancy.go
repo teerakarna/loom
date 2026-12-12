@@ -217,7 +217,7 @@ func (d *DB) occupancy(lane string) (OccupancyReport, error) {
 	sortToolOutputByBytes(r.ByBucket)
 
 	crows, err := d.sql.Query(`
-		SELECT r.path, c.seq, c.trigger, c.pre_tokens, c.post_tokens, c.duration_ms, c.at
+		SELECT r.path, r.kind, c.seq, c.trigger, c.pre_tokens, c.post_tokens, c.duration_ms, c.at
 		FROM compactions c JOIN runs r ON r.id = c.run_id`+where+`
 		ORDER BY c.at ASC`, args...)
 	if err != nil {
@@ -227,7 +227,8 @@ func (d *DB) occupancy(lane string) (OccupancyReport, error) {
 	for crows.Next() {
 		var c CompactionRow
 		var at sql.NullString // at is nullable - see ledger.go, "at TEXT"
-		if err := crows.Scan(&c.RunPath, &c.Seq, &c.Trigger, &c.PreTokens, &c.PostTokens, &c.DurationMs, &at); err != nil {
+		var kind string
+		if err := crows.Scan(&c.RunPath, &kind, &c.Seq, &c.Trigger, &c.PreTokens, &c.PostTokens, &c.DurationMs, &at); err != nil {
 			return r, err
 		}
 		c.At = at.String
@@ -236,7 +237,12 @@ func (d *DB) occupancy(lane string) (OccupancyReport, error) {
 		r.CompactionCount++
 		r.CompactionDroppedTokens += c.DroppedTokens
 		r.CompactionWallClockMs += c.DurationMs
-		r.Context.Compactions[ingest.ContextBand(c.PreTokens)]++
+		// Placed on the same scale as the session responses beside it, so only a
+		// session's compactions, and only one whose size was recorded: a missing
+		// preTokens is 0 and would read as a compaction at a tiny size.
+		if kind == "session" && c.PreTokens > 0 {
+			r.Context.Compactions[ingest.ContextBand(c.PreTokens)]++
+		}
 	}
 	if err := crows.Err(); err != nil {
 		return r, err
@@ -268,7 +274,12 @@ func (d *DB) contextReport(c *ContextReport, where string, args []any) error {
 	}
 	c.Sessions = len(peaks)
 	if len(peaks) > 0 {
-		c.PeakMedian = peaks[len(peaks)/2]
+		n := len(peaks)
+		if n%2 == 1 {
+			c.PeakMedian = peaks[n/2]
+		} else {
+			c.PeakMedian = (peaks[n/2-1] + peaks[n/2]) / 2
+		}
 		c.PeakMax = peaks[len(peaks)-1]
 	}
 
