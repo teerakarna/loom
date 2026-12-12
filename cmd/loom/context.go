@@ -156,7 +156,7 @@ func printContextSize(c ledger.ContextReport) {
 			share(float64(c.Responses[i]), float64(responses)), share(c.WeightedCost[i], cost), c.Compactions[i])
 	}
 	fmt.Printf("  %-10s %9d %10d %10s %10s %12d\n", "total", c.Sessions, responses, share(float64(responses), float64(responses)), share(cost, cost), compactions)
-	fmt.Println("  (shares are rounded, so a column can miss 100% by a point; compactions are those with a recorded size)")
+	fmt.Println("  (shares are rounded, so a column can miss 100% by a point; compactions are those with a recorded size, and include sessions whose transcript is gone)")
 	fmt.Println("  (shares are volume across every model, and cost is relative units, not price:")
 	fmt.Println("   see docs/design.md. A resumed session's replayed history is not counted twice.)")
 }

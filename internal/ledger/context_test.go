@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/teerakarna/loom/internal/ingest"
@@ -267,5 +268,23 @@ func TestDeleteRunsRemovesContextRows(t *testing.T) {
 		if n := count(table, kept); n != 1 {
 			t.Errorf("%s has %d row(s) for the kept run, want 1", table, n)
 		}
+	}
+}
+
+// The band layout is stored by index, so changing an edge changes what every
+// stored row means without changing the rows. This pins the layout: a failure
+// here means the edges moved. Bump CurrentFeatureVersion in run.go so every
+// session is re-read under the new edges, then update the expected string.
+func TestContextBandLayoutIsPinned(t *testing.T) {
+	var labels []string
+	for i := 0; i < ingest.NumContextBands; i++ {
+		labels = append(labels, ingest.ContextBandLabel(i))
+	}
+	const want = "0-25k 25k-50k 50k-100k 100k-150k 150k-200k 200k-300k 300k-500k 500k+"
+	if got := strings.Join(labels, " "); got != want {
+		t.Errorf("band layout is %q, want %q: stored bands keep their old numbers, so bump CurrentFeatureVersion and update this test", got, want)
+	}
+	if CurrentFeatureVersion < 5 {
+		t.Errorf("CurrentFeatureVersion = %d, the bands were introduced at 5", CurrentFeatureVersion)
 	}
 }
