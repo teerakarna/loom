@@ -257,6 +257,12 @@ that matter most, so the rules below are what that sample supports, not more.
   counted rather than all of them dropped. Usage and cost still count a replay twice, as before;
   that is not changed here. Based on one resumed pair, and no replay-only file was seen, so that
   case is reasoned, not observed.
+- **A forked session's copy of the history is not recognised.** In one fork made with
+  `claude -p --resume <id> --fork-session` (Claude Code 2.1.346) the copied lines carried the fork's
+  own `sessionId`, with the same `message.id` and `requestId`, and no `forkedFrom`. Nothing inside
+  the file marks them as copied, so those responses are counted in both sessions' context bands and
+  the fork can report its parent's peak. Telling them apart needs a lookup across files, which is
+  not built. Interactive `/branch` was not tested.
 - **A resumed file's first response is the original's first response**, not a fresh start (median
   first-response context 80,596 for the two resumed files against 60,863 for the other 113). No
   session file in this sample begins with an `isCompactSummary` line, so that flag does not

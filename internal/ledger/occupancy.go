@@ -127,8 +127,9 @@ type OccupancyReport struct {
 // ContextReport is how context size is spread over a ledger's sessions (issue
 // #163): where each session's peak fell, where its responses and cost fell, and
 // at what size compactions fired. Every array is indexed by ingest.ContextBand.
-// Sessions is only those with a recorded peak, so a session whose transcript is
-// gone, or that holds nothing of its own, is not in it and not counted as small.
+// Sessions is only those with a recorded peak, so a session whose transcript was
+// gone before this was first read, or that holds nothing of its own, is not in it
+// and not counted as small. A recorded peak stays when the transcript is deleted.
 //
 // Shares compare volume across every model in the lane. They are not a
 // same-model comparison, and the weighted cost is relative units, not price
