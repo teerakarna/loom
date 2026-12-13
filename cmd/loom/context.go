@@ -1,7 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 
 	"github.com/teerakarna/loom/internal/ingest"
 	"github.com/teerakarna/loom/internal/ledger"
@@ -75,6 +77,7 @@ func printOccupancy(r ledger.OccupancyReport, lane string) {
 
 	fmt.Println()
 	printContextSize(r.Context)
+	printStartingContext(r.Context, lane)
 
 	fmt.Println()
 	if r.CompactionCount == 0 {
@@ -166,4 +169,101 @@ func share(part, whole float64) string {
 		return "-"
 	}
 	return fmt.Sprintf("%.0f%%", 100*part/whole)
+}
+
+// Caps on the two starting-context tables (constraint 10).
+const (
+	startLanesShown = 10
+	startWeeksShown = 12
+)
+
+// startGroup is the starting context of the sessions under one label.
+type startGroup struct {
+	label  string
+	tokens []int64 // sorted
+}
+
+func (g startGroup) median() int64 {
+	n := len(g.tokens)
+	if n%2 == 1 {
+		return g.tokens[n/2]
+	}
+	return (g.tokens[n/2-1] + g.tokens[n/2]) / 2
+}
+
+// groupStarts collects starting sizes by key, each group's sizes sorted. Groups
+// come back in no particular order.
+func groupStarts(starts []ledger.SessionStart, key func(ledger.SessionStart) string) []startGroup {
+	byKey := map[string][]int64{}
+	for _, s := range starts {
+		k := key(s)
+		byKey[k] = append(byKey[k], s.Tokens)
+	}
+	groups := make([]startGroup, 0, len(byKey))
+	for k, v := range byKey {
+		slices.Sort(v)
+		groups = append(groups, startGroup{label: k, tokens: v})
+	}
+	return groups
+}
+
+// printStartingContext shows what sessions had in context before any work: per
+// lane, and per week so that a step change shows. With --lane the lane table
+// would be the total again, so it is left out.
+func printStartingContext(c ledger.ContextReport, lane string) {
+	if c.Sessions == 0 {
+		return
+	}
+	fmt.Println()
+	if len(c.Starts) == 0 {
+		fmt.Println("Starting context: none recorded.")
+		return
+	}
+	row := func(label string, g startGroup) {
+		fmt.Printf("  %-40s %9d %9d %9d %9d\n", label, len(g.tokens), g.median(), g.tokens[0], g.tokens[len(g.tokens)-1])
+	}
+	head := func(label string) {
+		fmt.Printf("  %-40s %9s %9s %9s %9s\n", label, "sessions", "median", "min", "max")
+	}
+
+	all := groupStarts(c.Starts, func(ledger.SessionStart) string { return "all" })[0]
+	fmt.Printf("Starting context, %d session(s): measured tokens in the first response's input\n", len(all.tokens))
+	fmt.Println("  (most of it is the host's own prompt and tool definitions; resumed and compacted-into sessions are left out,")
+	fmt.Println("   as are those whose transcript was gone before this was first read)")
+	head("")
+	row("all", all)
+
+	if lane == "" {
+		lanes := groupStarts(c.Starts, func(s ledger.SessionStart) string { return s.Lane })
+		slices.SortFunc(lanes, func(a, b startGroup) int {
+			return cmp.Or(cmp.Compare(len(b.tokens), len(a.tokens)), cmp.Compare(a.label, b.label))
+		})
+		fmt.Println()
+		head("lane")
+		for i, g := range lanes {
+			if i == startLanesShown {
+				fmt.Printf("  (%d more lane(s) not shown; --lane shows one)\n", len(lanes)-i)
+				break
+			}
+			row(ingest.LaneDisplay(g.label), g)
+		}
+	}
+
+	week := periodKey("week")
+	weeks := groupStarts(c.Starts, func(s ledger.SessionStart) string {
+		if s.Day == "" {
+			return "(undated)"
+		}
+		return week(s.Day)
+	})
+	slices.SortFunc(weeks, func(a, b startGroup) int { return cmp.Compare(a.label, b.label) })
+	fmt.Println()
+	head("week (UTC)")
+	if n := len(weeks) - startWeeksShown; n > 0 {
+		fmt.Printf("  (%d earlier week(s) not shown)\n", n)
+		weeks = weeks[n:]
+	}
+	for _, g := range weeks {
+		row(g.label, g)
+	}
 }

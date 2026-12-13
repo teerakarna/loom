@@ -99,6 +99,9 @@ func (rs *RunSummary) recordContext(ev Event) {
 		rs.ctxBySession[ev.SessionID] = a
 	}
 	size := ev.Usage.ContextSize()
+	if rs.firstContext == 0 && !ev.Sidechain {
+		rs.firstContext = size
+	}
 	b := ContextBand(size)
 	a.bands[b].Responses++
 	a.bands[b].WeightedCost += WeightedCost(*ev.Usage)
@@ -118,13 +121,20 @@ func (rs *RunSummary) recordContext(ev Event) {
 // that was renamed or copied), nothing says which responses are ours and all of
 // them are counted, rather than every response being dropped as a replay. A
 // response with no sessionId is counted for the same reason.
+//
+// StartContext is the first response in the file, unless the session continues
+// an earlier one: it then starts with that one's history, so its size says
+// nothing about the setup. That is a file holding replayed responses, or one that
+// opens on a compaction summary.
 func (rs *RunSummary) finalizeContext() {
 	own := rs.ownSessionID()
 	trust := own != "" && rs.sawOwnID
 	rs.ContextBands = [NumContextBands]BandUsage{}
 	rs.PeakContext = 0
+	continued := rs.openedSummary
 	for id, a := range rs.ctxBySession {
 		if trust && id != "" && id != own {
+			continued = true
 			continue
 		}
 		for i, b := range a.bands {
@@ -134,5 +144,9 @@ func (rs *RunSummary) finalizeContext() {
 		if a.peak > rs.PeakContext {
 			rs.PeakContext = a.peak
 		}
+	}
+	rs.StartContext = 0
+	if !continued {
+		rs.StartContext = rs.firstContext
 	}
 }

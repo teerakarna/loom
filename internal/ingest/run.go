@@ -98,6 +98,10 @@ type RunSummary struct {
 	// none - the ledger layer is what tells those apart, by writing no row.
 	ContextBands [NumContextBands]BandUsage
 	PeakContext  int64
+	// StartContext is the context size of a session's first response: what was
+	// already there before any work. 0 means unknown, including for a session
+	// that continues an earlier one (see finalizeContext).
+	StartContext int64
 
 	// ToolUsage is every tool_result this file recorded (B7b), one entry per
 	// call - not pre-aggregated by tool name, so the ledger layer can dedupe
@@ -130,8 +134,10 @@ type RunSummary struct {
 	// ctxBySession and sawOwnID are bookkeeping for ContextBands: occupancy per
 	// sessionId, and whether any line of the file carried the file's own id.
 	// See finalizeContext.
-	ctxBySession map[string]*contextAcc
-	sawOwnID     bool
+	ctxBySession  map[string]*contextAcc
+	sawOwnID      bool
+	firstContext  int64
+	openedSummary bool
 
 	// OversizeLines is how many lines exceeded maxLineSize and were dropped.
 	// The file's other lines are still ingested; this is what lets the caller
@@ -271,6 +277,9 @@ func applyEvent(rs *RunSummary, ev Event) {
 		if ev.Timestamp.After(rs.EndedAt) {
 			rs.EndedAt = ev.Timestamp
 		}
+	}
+	if ev.CompactSummary && rs.ctxBySession == nil {
+		rs.openedSummary = true
 	}
 	if ev.Model != "" && ev.Model != syntheticModel {
 		rs.Model = ev.Model

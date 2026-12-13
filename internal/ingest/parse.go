@@ -29,6 +29,8 @@ func ParseLine(raw []byte) (Event, bool) {
 	ev.SessionID = firstString(m["sessionId"], m["session_id"])
 	ev.ToolDenialKind, _ = m["toolDenialKind"].(string)
 	ev.UserFeedback, _ = m["userFeedback"].(string)
+	ev.Sidechain, _ = m["isSidechain"].(bool)
+	ev.CompactSummary, _ = m["isCompactSummary"].(bool)
 
 	switch typ {
 	case "assistant":

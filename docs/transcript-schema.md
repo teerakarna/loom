@@ -266,7 +266,9 @@ that matter most, so the rules below are what that sample supports, not more.
 - **A resumed file's first response is the original's first response**, not a fresh start (median
   first-response context 80,596 for the two resumed files against 60,863 for the other 113). No
   session file in this sample begins with an `isCompactSummary` line, so that flag does not
-  identify a continuation: a continuation is recognised by its replayed `message.id`s.
+  identify a continuation: a continuation is recognised by its replayed `message.id`s. Rechecked
+  2026-12-13 for #151 over 144 session files: one resumed file, recognised this way, and none
+  opening on a summary. The starting context leaves out both.
 
 ## Tool denial and user feedback
 

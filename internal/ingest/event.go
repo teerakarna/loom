@@ -98,9 +98,13 @@ type CompactionEvent struct {
 // never fail on a line it doesn't understand (design doc constraint 3,
 // schema-tolerant).
 type Event struct {
-	Type      string // raw "type" field: "assistant", "user", "queue-operation", ...
-	Timestamp time.Time
-	SessionID string
+	Type string // raw "type" field: "assistant", "user", "queue-operation", ...
+	// Sidechain and CompactSummary are the line's isSidechain and
+	// isCompactSummary flags, read for the context a session starts with.
+	Sidechain      bool
+	CompactSummary bool
+	Timestamp      time.Time
+	SessionID      string
 
 	// Populated for assistant lines.
 	Model string
