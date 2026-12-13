@@ -42,7 +42,13 @@ import (
 // A run ingested before it has a total and no days, so every run still on disk
 // is re-read once. A run whose transcript is already gone cannot be, and is
 // reported as undated rather than given a day.
-const CurrentFeatureVersion = 4
+//
+// 5 is run_context and context_bands, a session's peak context size and how its
+// responses and cost spread over fixed size bands (issue #163). A run ingested
+// before them has neither, so every session still on disk is re-read once. A run
+// whose transcript is already gone cannot be, and has no row, which reads as
+// unknown rather than as a peak of 0.
+const CurrentFeatureVersion = 5
 
 // FreshnessState is the three-way answer to "does this stored run need a
 // re-read, and for which of the two reasons" - NeedsIngest only needs the
@@ -598,7 +604,7 @@ func (d *DB) DeleteRuns(paths []string) ([]string, error) {
 			}
 			return nil, err
 		}
-		for _, table := range []string{"tool_usage", "compactions", "asset_usage", "daily_usage"} {
+		for _, table := range []string{"tool_usage", "compactions", "asset_usage", "daily_usage", "run_context", "context_bands"} {
 			if _, err := tx.Exec(`DELETE FROM `+table+` WHERE run_id = ?`, id); err != nil {
 				return nil, err
 			}

@@ -375,7 +375,8 @@ func getCostSummaryHandler(db *ledger.DB, home string, fc *freshnessCache) gomcp
 }
 
 // ContextOccupancyOutput mirrors ledger.OccupancyReport at the wire
-// boundary, same reasoning as CostSummaryOutput.
+// boundary, same reasoning as CostSummaryOutput. The context size figures
+// (ledger.ContextReport) are not carried here: they are CLI only, in `loom context`.
 type ContextOccupancyOutput struct {
 	ByBucket []ToolOutputDimension `json:"by_bucket"`
 	// ByTool is capped, not the full table - see toolOutputCap.
