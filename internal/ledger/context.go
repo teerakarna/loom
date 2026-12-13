@@ -2,11 +2,12 @@ package ledger
 
 import "github.com/teerakarna/loom/internal/ingest"
 
-// ReplaceContext writes runID's peak context size and its bands, replacing
+// ReplaceContext writes runID's peak and starting context size and its bands, replacing
 // whatever the run owned before, so a re-ingest of a grown file rebuilds them
 // cleanly (issue #163). A run with no response of its own writes no row at all:
-// the absence is how "unknown" is told apart from a peak of 0.
-func (d *DB) ReplaceContext(runID int64, peak int64, bands [ingest.NumContextBands]ingest.BandUsage) error {
+// the absence is how "unknown" is told apart from a peak of 0. A start of 0 is
+// stored as NULL for the same reason.
+func (d *DB) ReplaceContext(runID int64, peak, start int64, bands [ingest.NumContextBands]ingest.BandUsage) error {
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return err
@@ -32,7 +33,7 @@ func (d *DB) ReplaceContext(runID int64, peak int64, bands [ingest.NumContextBan
 		}
 	}
 	if owned {
-		if _, err := tx.Exec(`INSERT INTO run_context (run_id, peak_tokens) VALUES (?, ?)`, runID, peak); err != nil {
+		if _, err := tx.Exec(`INSERT INTO run_context (run_id, peak_tokens, start_tokens) VALUES (?, ?, NULLIF(?, 0))`, runID, peak, start); err != nil {
 			return err
 		}
 	}

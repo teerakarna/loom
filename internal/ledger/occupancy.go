@@ -142,6 +142,17 @@ type ContextReport struct {
 	Responses    [ingest.NumContextBands]int64
 	WeightedCost [ingest.NumContextBands]float64
 	Compactions  [ingest.NumContextBands]int // compactions by their pre-compaction size
+	// Starts is the starting context of every session that has one, oldest
+	// first. A session without (a continuation, or a transcript gone before this
+	// was first read) is left out, not counted as 0.
+	Starts []SessionStart
+}
+
+// SessionStart is what one session had in context at its first response.
+type SessionStart struct {
+	Lane   string
+	Day    string // UTC YYYY-MM-DD the session started; "" if undated
+	Tokens int64
 }
 
 // bucketFor classifies a tool name the same way docs/design.md's measured
@@ -282,6 +293,25 @@ func (d *DB) contextReport(c *ContextReport, where string, args []any) error {
 			c.PeakMedian = (peaks[n/2-1] + peaks[n/2]) / 2
 		}
 		c.PeakMax = peaks[len(peaks)-1]
+	}
+
+	srows, err := d.sql.Query(`
+		SELECT r.lane, COALESCE(substr(r.started_at, 1, 10), ''), rc.start_tokens
+		FROM run_context rc JOIN runs r ON r.id = rc.run_id AND rc.start_tokens IS NOT NULL`+where+`
+		ORDER BY r.started_at, r.id`, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = srows.Close() }()
+	for srows.Next() {
+		var s SessionStart
+		if err := srows.Scan(&s.Lane, &s.Day, &s.Tokens); err != nil {
+			return err
+		}
+		c.Starts = append(c.Starts, s)
+	}
+	if err := srows.Err(); err != nil {
+		return err
 	}
 
 	brows, err := d.sql.Query(`

@@ -48,7 +48,11 @@ import (
 // before them has neither, so every session still on disk is re-read once. A run
 // whose transcript is already gone cannot be, and has no row, which reads as
 // unknown rather than as a peak of 0.
-const CurrentFeatureVersion = 5
+//
+// 6 is run_context.start_tokens, the size of a session's first response (issue
+// #151). Every session still on disk is re-read once. One already gone keeps a
+// NULL, which reads as unknown rather than as 0.
+const CurrentFeatureVersion = 6
 
 // FreshnessState is the three-way answer to "does this stored run need a
 // re-read, and for which of the two reasons" - NeedsIngest only needs the

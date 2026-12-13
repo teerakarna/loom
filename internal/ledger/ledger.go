@@ -164,7 +164,8 @@ CREATE TABLE IF NOT EXISTS daily_usage (
 -- ingest of the run. Integers and a weighted figure only (constraint 6).
 CREATE TABLE IF NOT EXISTS run_context (
 	run_id      INTEGER PRIMARY KEY REFERENCES runs(id),
-	peak_tokens INTEGER NOT NULL
+	peak_tokens INTEGER NOT NULL,
+	start_tokens INTEGER -- NULL: unknown, or a continuation
 );
 
 CREATE TABLE IF NOT EXISTS context_bands (
@@ -322,6 +323,10 @@ func migrate(db *sql.DB) error {
 		}},
 		{"tool_usage", map[string]string{
 			"media_bytes": `ALTER TABLE tool_usage ADD COLUMN media_bytes INTEGER NOT NULL DEFAULT 0`,
+		}},
+		// "tokens" is a count of model tokens, not a credential.
+		{"run_context", map[string]string{ //nolint:gosec // G101
+			"start_tokens": `ALTER TABLE run_context ADD COLUMN start_tokens INTEGER`,
 		}},
 		{"policies", map[string]string{
 			"source":                 `ALTER TABLE policies ADD COLUMN source TEXT NOT NULL DEFAULT 'human'`,

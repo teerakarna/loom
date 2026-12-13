@@ -1959,6 +1959,17 @@ cost is relative units (#141). Feature version 5 re-reads every session once to 
 evidence only: a threshold at which to hand over and start fresh is for a tool outside loom to
 choose, since loom does not prompt (B7d).
 
+**Added 2026-12-13: what a session starts with (#151).** `loom context` reports the context size of
+each session's first response, by lane and by ISO week, so a grown instruction file or a new plugin
+shows as a step. It is one nullable integer beside the peak (`run_context.start_tokens`), not on
+`runs` as the issue proposed, because `run_context` is already the one row per session for context
+size. A session that continues an earlier one is left NULL, never 0: one holding replayed responses,
+or one opening on a compaction summary. The first is what resumed files looked like on disk, the
+second is defensive, since no such file has been seen. A fork cannot be told apart and counts with
+its parent's start. Feature version 6 re-reads every session once. The figure is measured and mostly
+the host's own prompt and tools. Splitting it into estimated parts per asset (#151, step 4) is not
+built.
+
 #### B7c. Promotion rules as read-only proposals (#41) - BUILT 2026-09-22
 
 Turn the promotion-rules table into code emitting `promote_*` proposals, each carrying evidence and a
