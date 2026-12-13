@@ -20,7 +20,7 @@ import (
 
 // version is the MCP server's own implementation version, independent of the
 // loom binary's version - bump when a tool's input/output shape changes.
-const version = "v0.8.1" // x-release-please-version
+const version = "v0.9.0" // x-release-please-version
 
 // NewServer builds the Loom MCP server backed by db. The caller owns db's
 // lifecycle (open before, close after) - the server never opens or closes it
@@ -375,7 +375,8 @@ func getCostSummaryHandler(db *ledger.DB, home string, fc *freshnessCache) gomcp
 }
 
 // ContextOccupancyOutput mirrors ledger.OccupancyReport at the wire
-// boundary, same reasoning as CostSummaryOutput.
+// boundary, same reasoning as CostSummaryOutput. The context size figures
+// (ledger.ContextReport) are not carried here: they are CLI only, in `loom context`.
 type ContextOccupancyOutput struct {
 	ByBucket []ToolOutputDimension `json:"by_bucket"`
 	// ByTool is capped, not the full table - see toolOutputCap.
