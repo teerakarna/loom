@@ -33,10 +33,10 @@ func TestReplaceContextReplacesNotAccumulates(t *testing.T) {
 	db := openTestDB(t)
 	id := insertTestRun(t, db, "a.jsonl")
 
-	if err := db.ReplaceContext(id, 30_000, bandsOf(map[int]ingest.BandUsage{1: {Responses: 2, WeightedCost: 10}})); err != nil {
+	if err := db.ReplaceContext(id, 30_000, 0, bandsOf(map[int]ingest.BandUsage{1: {Responses: 2, WeightedCost: 10}})); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.ReplaceContext(id, 120_000, bandsOf(map[int]ingest.BandUsage{3: {Responses: 5, WeightedCost: 50}})); err != nil {
+	if err := db.ReplaceContext(id, 120_000, 0, bandsOf(map[int]ingest.BandUsage{3: {Responses: 5, WeightedCost: 50}})); err != nil {
 		t.Fatal(err)
 	}
 	occ, err := db.Occupancy()
@@ -57,7 +57,7 @@ func TestReplaceContextReplacesNotAccumulates(t *testing.T) {
 func TestReplaceContextWritesNothingForARunWithNoResponses(t *testing.T) {
 	db := openTestDB(t)
 	id := insertTestRun(t, db, "replay.jsonl")
-	if err := db.ReplaceContext(id, 0, bandsOf(nil)); err != nil {
+	if err := db.ReplaceContext(id, 0, 0, bandsOf(nil)); err != nil {
 		t.Fatal(err)
 	}
 	occ, err := db.Occupancy()
@@ -70,7 +70,7 @@ func TestReplaceContextWritesNothingForARunWithNoResponses(t *testing.T) {
 	// And a run that does have responses is counted, so the rule above is not
 	// simply "nothing is ever recorded".
 	id2 := insertTestRun(t, db, "real.jsonl")
-	if err := db.ReplaceContext(id2, 10_000, bandsOf(map[int]ingest.BandUsage{0: {Responses: 1}})); err != nil {
+	if err := db.ReplaceContext(id2, 10_000, 0, bandsOf(map[int]ingest.BandUsage{0: {Responses: 1}})); err != nil {
 		t.Fatal(err)
 	}
 	occ, _ = db.Occupancy()
@@ -83,10 +83,10 @@ func TestReplaceContextWritesNothingForARunWithNoResponses(t *testing.T) {
 func TestReplaceContextClearsARunThatNoLongerOwnsAnything(t *testing.T) {
 	db := openTestDB(t)
 	id := insertTestRun(t, db, "a.jsonl")
-	if err := db.ReplaceContext(id, 90_000, bandsOf(map[int]ingest.BandUsage{2: {Responses: 3}})); err != nil {
+	if err := db.ReplaceContext(id, 90_000, 0, bandsOf(map[int]ingest.BandUsage{2: {Responses: 3}})); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.ReplaceContext(id, 0, bandsOf(nil)); err != nil {
+	if err := db.ReplaceContext(id, 0, 0, bandsOf(nil)); err != nil {
 		t.Fatal(err)
 	}
 	occ, _ := db.Occupancy()
@@ -104,7 +104,7 @@ func TestContextReportDistributionAndLane(t *testing.T) {
 		band int
 	}{{"x", 20_000, 0}, {"x", 60_000, 2}, {"x", 700_000, 7}, {"y", 140_000, 3}} {
 		id := insertLaneRun(t, db, "run-"+string(rune('a'+i))+".jsonl", p.lane)
-		if err := db.ReplaceContext(id, p.peak, bandsOf(map[int]ingest.BandUsage{p.band: {Responses: 4, WeightedCost: 8}})); err != nil {
+		if err := db.ReplaceContext(id, p.peak, 0, bandsOf(map[int]ingest.BandUsage{p.band: {Responses: 4, WeightedCost: 8}})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -191,7 +191,7 @@ func TestContextReportMedianOfAnOddCount(t *testing.T) {
 	db := openTestDB(t)
 	for i, p := range []int64{20_000, 60_000, 700_000} {
 		id := insertTestRun(t, db, "odd-"+string(rune('a'+i))+".jsonl")
-		if err := db.ReplaceContext(id, p, bandsOf(map[int]ingest.BandUsage{ingest.ContextBand(p): {Responses: 1}})); err != nil {
+		if err := db.ReplaceContext(id, p, 0, bandsOf(map[int]ingest.BandUsage{ingest.ContextBand(p): {Responses: 1}})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -247,7 +247,7 @@ func TestDeleteRunsRemovesContextRows(t *testing.T) {
 	gone := insertTestRun(t, db, "gone.jsonl")
 	kept := insertTestRun(t, db, "kept.jsonl")
 	for _, id := range []int64{gone, kept} {
-		if err := db.ReplaceContext(id, 90_000, bandsOf(map[int]ingest.BandUsage{2: {Responses: 3, WeightedCost: 5}})); err != nil {
+		if err := db.ReplaceContext(id, 90_000, 0, bandsOf(map[int]ingest.BandUsage{2: {Responses: 3, WeightedCost: 5}})); err != nil {
 			t.Fatal(err)
 		}
 	}
