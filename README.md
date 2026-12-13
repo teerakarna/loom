@@ -64,7 +64,7 @@ entries; that class of failure is designed out here, not carefully avoided.
 go install github.com/teerakarna/loom/cmd/loom@latest
 ```
 
-Or build from a clone, which needs neither:
+Or build from a clone:
 
 ```sh
 git clone https://github.com/teerakarna/loom
