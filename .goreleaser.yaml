@@ -79,5 +79,8 @@ release:
     Each archive also carries its own SPDX SBOM (`<archive>.sbom.json`, syft's default format -
     confirmed against a real local build, not assumed).
 
-    No `go install .../loom/cmd/loom@latest` command while this repo stays private - see README
-    for the private-install path. This section updates once that changes.
+    ## Installing with Go
+
+    ```
+    go install github.com/teerakarna/loom/cmd/loom@{{ .Tag }}
+    ```
