@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0](https://github.com/teerakarna/loom/compare/v0.9.0...v0.10.0) (2026-12-13)
+
+
+### Added
+
+* loom context shows what a session starts with ([#171](https://github.com/teerakarna/loom/issues/171)) ([a50981a](https://github.com/teerakarna/loom/commit/a50981ab066c7d500be97330146de04dfefdc937))
+
 ## [0.9.0](https://github.com/teerakarna/loom/compare/v0.8.1...v0.9.0) (2026-12-13)
 
 
