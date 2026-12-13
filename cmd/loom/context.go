@@ -216,7 +216,7 @@ func printStartingContext(c ledger.ContextReport, lane string) {
 	}
 	fmt.Println()
 	if len(c.Starts) == 0 {
-		fmt.Println("Starting context: none recorded.")
+		fmt.Println("Starting context: none recorded. Run `loom report` to ingest.")
 		return
 	}
 	row := func(label string, g startGroup) {
@@ -229,7 +229,7 @@ func printStartingContext(c ledger.ContextReport, lane string) {
 	all := groupStarts(c.Starts, func(ledger.SessionStart) string { return "all" })[0]
 	fmt.Printf("Starting context, %d session(s): measured tokens in the first response's input\n", len(all.tokens))
 	fmt.Println("  (most of it is the host's own prompt and tool definitions; resumed and compacted-into sessions are left out,")
-	fmt.Println("   as are those whose transcript was gone before this was first read)")
+	fmt.Println("   as are those whose transcript was gone before this was first read. A fork counts with its parent's start.)")
 	head("")
 	row("all", all)
 
@@ -249,21 +249,42 @@ func printStartingContext(c ledger.ContextReport, lane string) {
 		}
 	}
 
-	week := periodKey("week")
-	weeks := groupStarts(c.Starts, func(s ledger.SessionStart) string {
-		if s.Day == "" {
-			return "(undated)"
-		}
-		return week(s.Day)
-	})
-	slices.SortFunc(weeks, func(a, b startGroup) int { return cmp.Compare(a.label, b.label) })
+	weeks, undated, earlier := weekStarts(c.Starts)
 	fmt.Println()
 	head("week (UTC)")
-	if n := len(weeks) - startWeeksShown; n > 0 {
-		fmt.Printf("  (%d earlier week(s) not shown)\n", n)
-		weeks = weeks[n:]
+	if earlier > 0 {
+		fmt.Printf("  (%d earlier week(s) not shown)\n", earlier)
 	}
 	for _, g := range weeks {
 		row(g.label, g)
 	}
+	if undated != nil {
+		row(undated.label, *undated)
+	}
+}
+
+// weekStarts groups starting sizes by ISO week, oldest first, keeping the
+// latest startWeeksShown and counting the rest. Sessions with no date are not a
+// week, so they come back on their own and are never counted as an old one.
+func weekStarts(starts []ledger.SessionStart) (weeks []startGroup, undated *startGroup, earlier int) {
+	week := periodKey("week")
+	groups := groupStarts(starts, func(s ledger.SessionStart) string {
+		if s.Day == "" {
+			return ""
+		}
+		return week(s.Day)
+	})
+	for _, g := range groups {
+		if g.label == "" {
+			g.label = "(undated)"
+			undated = &g
+			continue
+		}
+		weeks = append(weeks, g)
+	}
+	slices.SortFunc(weeks, func(a, b startGroup) int { return cmp.Compare(a.label, b.label) })
+	if n := len(weeks) - startWeeksShown; n > 0 {
+		earlier, weeks = n, weeks[n:]
+	}
+	return weeks, undated, earlier
 }

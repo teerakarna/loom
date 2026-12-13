@@ -50,6 +50,12 @@ func TestStartContextLeavesOutASessionOpenedOnASummary(t *testing.T) {
 	if got := startOf(summary, first); got != 0 {
 		t.Errorf("StartContext = %d for a session opened on a summary, want 0", got)
 	}
+	// A sidechain response before the summary does not make it a fresh start.
+	side := resp("s", "own", "m", 9_000)
+	side.Sidechain = true
+	if got := startOf(side, summary, first); got != 0 {
+		t.Errorf("StartContext = %d after a sidechain line and a summary, want 0", got)
+	}
 	// The opposite: a compaction later in the session says nothing about its start.
 	if got := startOf(first, summary, resp("b", "own", "m", 80_000)); got != 70_000 {
 		t.Errorf("StartContext = %d, want 70000", got)

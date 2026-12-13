@@ -278,7 +278,7 @@ func applyEvent(rs *RunSummary, ev Event) {
 			rs.EndedAt = ev.Timestamp
 		}
 	}
-	if ev.CompactSummary && rs.ctxBySession == nil {
+	if ev.CompactSummary && rs.firstContext == 0 {
 		rs.openedSummary = true
 	}
 	if ev.Model != "" && ev.Model != syntheticModel {
