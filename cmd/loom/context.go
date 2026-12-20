@@ -45,27 +45,21 @@ func runContext(args []string) error {
 	}
 	var src *breakdownSource
 	if lane != "" {
-		usage, err := db.UsageSummary()
-		if err != nil {
-			return err
-		}
-		s, err := newBreakdownSource(usage)
-		if err != nil {
-			return err
-		}
+		s := newBreakdownSource(db.UsageSummary)
 		src = &s
 	}
-	return printOccupancy(r, lane, src)
+	printOccupancy(r, lane, src)
+	return nil
 }
 
-func printOccupancy(r ledger.OccupancyReport, lane string, src *breakdownSource) error {
+func printOccupancy(r ledger.OccupancyReport, lane string, src *breakdownSource) {
 	if lane != "" {
 		fmt.Printf("Lane: %s\n\n", ingest.LaneDisplay(lane))
 	}
 
 	if len(r.ByTool) == 0 && r.CompactionCount == 0 && r.Context.Sessions == 0 {
 		fmt.Println("Nothing recorded yet. Run `loom report` to ingest.")
-		return nil
+		return
 	}
 
 	if len(r.ByTool) == 0 {
@@ -94,20 +88,19 @@ func printOccupancy(r ledger.OccupancyReport, lane string, src *breakdownSource)
 		all := groupStarts(r.Context.Starts, func(ledger.SessionStart) string { return "all" })[0]
 		first, last := startRange(r.Context.Starts)
 		if err := printBreakdown(os.Stdout, lane, all.median(), first, last, *src); err != nil {
-			return err
+			fmt.Printf("\n  Breakdown: unavailable, %v\n", err)
 		}
 	}
 
 	fmt.Println()
 	if r.CompactionCount == 0 {
 		fmt.Println("Compaction: none recorded.")
-		return nil
+		return
 	}
 	fmt.Printf("Compaction: %d event(s), %s dropped, %s wall clock\n",
 		r.CompactionCount, formatTokens(r.CompactionDroppedTokens), formatDuration(r.CompactionWallClockMs))
 	fmt.Println("  (dropped tokens are as reported per event, pre minus post - see")
 	fmt.Println("   docs/design.md, B7b, for why the host's own cumulative figure is not summed)")
-	return nil
 }
 
 // mediaNote says how much of a row is images and documents, which stay in

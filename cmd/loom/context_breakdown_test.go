@@ -30,7 +30,11 @@ func fixture(t *testing.T) breakdownSource {
 	if err := os.MkdirAll(cwd, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return breakdownSource{root: root, home: home, cwd: cwd, usage: map[string]ledger.AssetUsageSummary{}}
+	return breakdownSource{root: root, home: home, cwd: cwd, usage: usageOf(nil)}
+}
+
+func usageOf(m map[string]ledger.AssetUsageSummary) func() (map[string]ledger.AssetUsageSummary, error) {
+	return func() (map[string]ledger.AssetUsageSummary, error) { return m, nil }
 }
 
 func breakdown(t *testing.T, lane string, measured int64, src breakdownSource) string {
@@ -101,7 +105,7 @@ func TestBreakdownSkillCountsNameAndDescriptionNotBody(t *testing.T) {
 	src := fixture(t)
 	skill := filepath.Join(src.home, ".claude", "skills", "demo", "SKILL.md")
 	write(t, skill, "---\nname: demo\ndescription: "+strings.Repeat("d", 96)+"\n---\n"+strings.Repeat("BODY", 5000))
-	src.usage[skill] = ledger.AssetUsageSummary{Uses: 7}
+	src.usage = usageOf(map[string]ledger.AssetUsageSummary{skill: {Uses: 7}})
 	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
 	if !strings.Contains(out, "25  skill: demo  (7 use(s), all lanes)") {
 		t.Errorf("want 25 tokens (100 chars) and 7 uses:\n%s", out)
@@ -161,5 +165,51 @@ func TestBreakdownDistinctFilesWithSameContentBothCounted(t *testing.T) {
 	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
 	if n := strings.Count(out, "instructions:"); n != 2 {
 		t.Errorf("two files counted %d times:\n%s", n, out)
+	}
+}
+
+func TestBreakdownHomeLaneListsEachSkillOnce(t *testing.T) {
+	src := fixture(t)
+	src.cwd = src.home
+	write(t, filepath.Join(src.home, ".claude", "skills", "demo", "SKILL.md"), "---\nname: demo\ndescription: d\n---\n")
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if n := strings.Count(out, "skill: demo"); n != 1 {
+		t.Errorf("skill listed %d times from the home lane:\n%s", n, out)
+	}
+}
+
+func TestBreakdownProjectAndHomeSkillsBothListed(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.home, ".claude", "skills", "a", "SKILL.md"), "---\nname: a\ndescription: d\n---\n")
+	write(t, filepath.Join(src.cwd, ".claude", "skills", "b", "SKILL.md"), "---\nname: b\ndescription: d\n---\n")
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if !strings.Contains(out, "skill: a") || !strings.Contains(out, "skill: b") {
+		t.Errorf("want both skills:\n%s", out)
+	}
+}
+
+func TestBreakdownOtherSlugGetsNoBreakdown(t *testing.T) {
+	src := fixture(t)
+	if out := breakdown(t, asset.ProjectSlug(src.cwd)+"-other", 1000, src); strings.Contains(out, "Breakdown for this lane") {
+		t.Errorf("a different lane got a breakdown:\n%s", out)
+	}
+}
+
+func TestBreakdownSourceErrorIsReturnedNotPrinted(t *testing.T) {
+	src := fixture(t)
+	src.err = os.ErrNotExist
+	var b bytes.Buffer
+	if err := printBreakdown(&b, asset.ProjectSlug(src.cwd), 1000, "", "", src); err == nil || b.Len() != 0 {
+		t.Errorf("err = %v, out = %q", err, b.String())
+	}
+}
+
+func TestBreakdownUsageNotReadForOtherLane(t *testing.T) {
+	src := fixture(t)
+	read := false
+	src.usage = func() (map[string]ledger.AssetUsageSummary, error) { read = true; return nil, nil }
+	breakdown(t, "-somewhere-else", 1000, src)
+	if read {
+		t.Error("usage was read for a lane that gets no breakdown")
 	}
 }

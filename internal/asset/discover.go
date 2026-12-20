@@ -99,9 +99,17 @@ func DefaultLocations(home, cwd string) Locations {
 
 // projectSlug reproduces the slug Claude Code derives from a project's
 // working directory to key its per-project state under ~/.claude/projects/
-// (observed empirically: every path separator becomes a hyphen).
+// (observed empirically: every character that is not an ASCII letter or digit
+// becomes a hyphen, so "/.claude" is "--claude" and a space is a hyphen too).
+// Very long paths are truncated and hashed by Claude Code; that is not
+// reproduced, so such a path never matches its lane.
 func projectSlug(cwd string) string {
-	return strings.ReplaceAll(cwd, string(filepath.Separator), "-")
+	return strings.Map(func(r rune) rune {
+		if r < 128 && (r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+			return r
+		}
+		return '-'
+	}, cwd)
 }
 
 // ProjectSlug is projectSlug for callers outside this package.

@@ -12,10 +12,12 @@ import (
 )
 
 // breakdownSource is where the starting-context breakdown looks. root, home and
-// cwd are injected so a test never reads the real machine.
+// cwd are injected so a test never reads the real machine. err is why the
+// source could not be resolved; usage is read only once the lane matches.
 type breakdownSource struct {
 	root, home, cwd string
-	usage           map[string]ledger.AssetUsageSummary
+	err             error
+	usage           func() (map[string]ledger.AssetUsageSummary, error)
 }
 
 type breakdownRow struct {
@@ -58,6 +60,9 @@ func fileChars(path string) (int, bool) {
 // section. lane is the lane asked for; measured is its median starting size.
 // Lanes are compared as whole slugs and never turned back into a path.
 func printBreakdown(w io.Writer, lane string, measured int64, first, last string, src breakdownSource) error {
+	if src.err != nil {
+		return src.err
+	}
 	if lane != asset.ProjectSlug(src.cwd) {
 		_, _ = fmt.Fprintf(w, "\n  Breakdown: run `loom context --lane %s` from that lane's directory to see one.\n", lane)
 		return nil
@@ -81,8 +86,12 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 		}
 	}
 
+	usage, err := src.usage()
+	if err != nil {
+		return err
+	}
 	locs := asset.DefaultLocations(src.home, src.cwd)
-	skills, err := asset.Discover(asset.Locations{SkillDirs: locs.SkillDirs})
+	skills, err := asset.Discover(asset.Locations{SkillDirs: slices.Compact(slices.Sorted(slices.Values(locs.SkillDirs)))})
 	if err != nil {
 		return err
 	}
@@ -93,7 +102,7 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 		add(breakdownRow{
 			label:  "skill: " + a.Name,
 			chars:  len([]rune(a.Name)) + len([]rune(a.Description)),
-			suffix: fmt.Sprintf("  (%d use(s), all lanes)", src.usage[a.Path].Uses),
+			suffix: fmt.Sprintf("  (%d use(s), all lanes)", usage[a.Path].Uses),
 		})
 	}
 
@@ -143,14 +152,11 @@ func startRange(starts []ledger.SessionStart) (first, last string) {
 	return first, last
 }
 
-func newBreakdownSource(usage map[string]ledger.AssetUsageSummary) (breakdownSource, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return breakdownSource{}, err
+func newBreakdownSource(usage func() (map[string]ledger.AssetUsageSummary, error)) breakdownSource {
+	src := breakdownSource{root: string(filepath.Separator), usage: usage}
+	if src.home, src.err = os.UserHomeDir(); src.err != nil {
+		return src
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return breakdownSource{}, err
-	}
-	return breakdownSource{root: string(filepath.Separator), home: home, cwd: cwd, usage: usage}, nil
+	src.cwd, src.err = os.Getwd()
+	return src
 }

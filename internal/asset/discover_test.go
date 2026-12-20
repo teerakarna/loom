@@ -248,6 +248,20 @@ func TestProjectSlugMatchesObservedConvention(t *testing.T) {
 	}
 }
 
+func TestProjectSlugHyphensEveryNonAlphanumeric(t *testing.T) {
+	got := projectSlug("/Users/a/dotfiles/.claude/worktrees/x y_z")
+	want := "-Users-a-dotfiles--claude-worktrees-x-y-z"
+	if got != want {
+		t.Errorf("projectSlug() = %q, want %q", got, want)
+	}
+}
+
+func TestProjectSlugKeepsLettersDigitsAndCase(t *testing.T) {
+	if got := projectSlug("/Ab9/cD0"); got != "-Ab9-cD0" {
+		t.Errorf("projectSlug() = %q", got)
+	}
+}
+
 func TestDefaultLocationsUsesProjectSlugForMemory(t *testing.T) {
 	locs := DefaultLocations("/home/u", "/home/u/proj")
 	want := filepath.Join("/home/u", ".claude", "projects", "-home-u-proj", "memory")
