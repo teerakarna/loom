@@ -1,0 +1,150 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/teerakarna/loom/internal/asset"
+	"github.com/teerakarna/loom/internal/ledger"
+)
+
+// breakdownSource is where the starting-context breakdown looks. root, home and
+// cwd are injected so a test never reads the real machine.
+type breakdownSource struct {
+	root, home, cwd string
+	usage           map[string]ledger.AssetUsageSummary
+}
+
+type breakdownRow struct {
+	label  string
+	chars  int
+	suffix string
+}
+
+func estTokens(chars int) int { return chars / 4 }
+
+// instructionChain lists the CLAUDE.md files a session started in cwd reads:
+// the user-global one, then each directory from root down to cwd.
+func instructionChain(root, home, cwd string) []string {
+	paths := []string{filepath.Join(home, ".claude", "CLAUDE.md")}
+	dirs := []string{cwd}
+	for d := cwd; d != root && filepath.Dir(d) != d; {
+		d = filepath.Dir(d)
+		dirs = append(dirs, d)
+	}
+	slices.Reverse(dirs)
+	for _, d := range dirs {
+		for _, p := range []string{filepath.Join(d, "CLAUDE.md"), filepath.Join(d, ".claude", "CLAUDE.md")} {
+			if !slices.Contains(paths, p) {
+				paths = append(paths, p)
+			}
+		}
+	}
+	return paths
+}
+
+func fileChars(path string) (int, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0, false
+	}
+	return len([]rune(string(b))), true
+}
+
+// printBreakdown writes the per-part estimate under the starting-context
+// section. lane is the lane asked for; measured is its median starting size.
+// Lanes are compared as whole slugs and never turned back into a path.
+func printBreakdown(w io.Writer, lane string, measured int64, first, last string, src breakdownSource) error {
+	if lane != asset.ProjectSlug(src.cwd) {
+		_, _ = fmt.Fprintf(w, "\n  Breakdown: run `loom context --lane %s` from that lane's directory to see one.\n", lane)
+		return nil
+	}
+
+	var rows []breakdownRow
+	var sum int
+	add := func(r breakdownRow) {
+		rows = append(rows, r)
+		sum += estTokens(r.chars)
+	}
+	for _, p := range instructionChain(src.root, src.home, src.cwd) {
+		if n, ok := fileChars(p); ok {
+			add(breakdownRow{label: "instructions: " + p, chars: n})
+		}
+	}
+
+	locs := asset.DefaultLocations(src.home, src.cwd)
+	skills, err := asset.Discover(asset.Locations{SkillDirs: locs.SkillDirs})
+	if err != nil {
+		return err
+	}
+	for _, a := range skills {
+		if a.Kind != asset.KindSkill {
+			continue
+		}
+		add(breakdownRow{
+			label:  "skill: " + a.Name,
+			chars:  len([]rune(a.Name)) + len([]rune(a.Description)),
+			suffix: fmt.Sprintf("  (%d use(s) recorded)", src.usage[a.Path].Uses),
+		})
+	}
+
+	for _, d := range locs.MemoryDirs {
+		p := filepath.Join(d, "MEMORY.md")
+		if n, ok := fileChars(p); ok {
+			add(breakdownRow{label: "memory index: " + p, chars: n})
+		}
+	}
+
+	_, _ = fmt.Fprintf(w, "\n  Breakdown for this lane: median %d tokens, measured, sessions %s\n", measured, dateRange(first, last))
+	_, _ = fmt.Fprintln(w, "  (parts are estimates, chars/4, as of now from current files, not from when those sessions ran)")
+	for _, r := range rows {
+		_, _ = fmt.Fprintf(w, "    %8d  %s%s\n", estTokens(r.chars), r.label, r.suffix)
+	}
+	rest := int(measured) - sum
+	_, _ = fmt.Fprintf(w, "    %8d  host and tools, not attributable (measured median minus the estimates above)\n", rest)
+	if rest < 0 {
+		_, _ = fmt.Fprintln(w, "    (negative: the estimates exceed the measurement)")
+	}
+	return nil
+}
+
+func dateRange(first, last string) string {
+	if first == "" {
+		return "undated"
+	}
+	if first == last {
+		return first
+	}
+	return first + " to " + last
+}
+
+// startRange is the earliest and latest dated session start in starts.
+func startRange(starts []ledger.SessionStart) (first, last string) {
+	for _, s := range starts {
+		if s.Day == "" {
+			continue
+		}
+		if first == "" || s.Day < first {
+			first = s.Day
+		}
+		if s.Day > last {
+			last = s.Day
+		}
+	}
+	return first, last
+}
+
+func newBreakdownSource(usage map[string]ledger.AssetUsageSummary) (breakdownSource, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return breakdownSource{}, err
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return breakdownSource{}, err
+	}
+	return breakdownSource{root: string(filepath.Separator), home: home, cwd: cwd, usage: usage}, nil
+}

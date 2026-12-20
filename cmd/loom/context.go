@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"os"
 	"slices"
 
 	"github.com/teerakarna/loom/internal/ingest"
@@ -42,18 +43,29 @@ func runContext(args []string) error {
 	if err != nil {
 		return err
 	}
-	printOccupancy(r, lane)
-	return nil
+	var src *breakdownSource
+	if lane != "" {
+		usage, err := db.UsageSummary()
+		if err != nil {
+			return err
+		}
+		s, err := newBreakdownSource(usage)
+		if err != nil {
+			return err
+		}
+		src = &s
+	}
+	return printOccupancy(r, lane, src)
 }
 
-func printOccupancy(r ledger.OccupancyReport, lane string) {
+func printOccupancy(r ledger.OccupancyReport, lane string, src *breakdownSource) error {
 	if lane != "" {
 		fmt.Printf("Lane: %s\n\n", ingest.LaneDisplay(lane))
 	}
 
 	if len(r.ByTool) == 0 && r.CompactionCount == 0 && r.Context.Sessions == 0 {
 		fmt.Println("Nothing recorded yet. Run `loom report` to ingest.")
-		return
+		return nil
 	}
 
 	if len(r.ByTool) == 0 {
@@ -78,16 +90,24 @@ func printOccupancy(r ledger.OccupancyReport, lane string) {
 	fmt.Println()
 	printContextSize(r.Context)
 	printStartingContext(r.Context, lane)
+	if lane != "" && src != nil && len(r.Context.Starts) > 0 {
+		all := groupStarts(r.Context.Starts, func(ledger.SessionStart) string { return "all" })[0]
+		first, last := startRange(r.Context.Starts)
+		if err := printBreakdown(os.Stdout, lane, all.median(), first, last, *src); err != nil {
+			return err
+		}
+	}
 
 	fmt.Println()
 	if r.CompactionCount == 0 {
 		fmt.Println("Compaction: none recorded.")
-		return
+		return nil
 	}
 	fmt.Printf("Compaction: %d event(s), %s dropped, %s wall clock\n",
 		r.CompactionCount, formatTokens(r.CompactionDroppedTokens), formatDuration(r.CompactionWallClockMs))
 	fmt.Println("  (dropped tokens are as reported per event, pre minus post - see")
 	fmt.Println("   docs/design.md, B7b, for why the host's own cumulative figure is not summed)")
+	return nil
 }
 
 // mediaNote says how much of a row is images and documents, which stay in

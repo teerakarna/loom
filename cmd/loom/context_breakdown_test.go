@@ -1,0 +1,141 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/teerakarna/loom/internal/asset"
+	"github.com/teerakarna/loom/internal/ledger"
+)
+
+func write(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fixture builds root/home/cwd under one temp dir.
+func fixture(t *testing.T) breakdownSource {
+	t.Helper()
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	cwd := filepath.Join(root, "home", "proj")
+	if err := os.MkdirAll(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return breakdownSource{root: root, home: home, cwd: cwd, usage: map[string]ledger.AssetUsageSummary{}}
+}
+
+func breakdown(t *testing.T, lane string, measured int64, src breakdownSource) string {
+	t.Helper()
+	var b bytes.Buffer
+	if err := printBreakdown(&b, lane, measured, "2026-12-01", "2026-12-07", src); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+func TestBreakdownMatchingLaneGetsOne(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.home, ".claude", "CLAUDE.md"), strings.Repeat("a", 400))
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	for _, want := range []string{"Breakdown for this lane", "measured", "2026-12-01 to 2026-12-07", "estimates", "100  instructions:", "900  host and tools, not attributable"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
+func TestBreakdownOtherLaneGetsOnlyAPointer(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.home, ".claude", "CLAUDE.md"), strings.Repeat("a", 400))
+	out := breakdown(t, "-some-other-lane", 1000, src)
+	if strings.Contains(out, "instructions:") || strings.Contains(out, "not attributable") {
+		t.Errorf("other lane got a breakdown:\n%s", out)
+	}
+	if !strings.Contains(out, "from that lane's directory") {
+		t.Errorf("no pointer in:\n%s", out)
+	}
+}
+
+func TestBreakdownMissingClaudeMdSkippedPresentCounted(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.cwd, "CLAUDE.md"), strings.Repeat("b", 80))
+	write(t, filepath.Join(src.cwd, ".claude", "CLAUDE.md"), strings.Repeat("c", 40))
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if !strings.Contains(out, filepath.Join(src.cwd, "CLAUDE.md")) || !strings.Contains(out, filepath.Join(src.cwd, ".claude", "CLAUDE.md")) {
+		t.Errorf("present files not counted:\n%s", out)
+	}
+	if strings.Contains(out, filepath.Join(src.home, ".claude", "CLAUDE.md")) || strings.Contains(out, filepath.Join(src.root, "CLAUDE.md")) {
+		t.Errorf("missing files listed:\n%s", out)
+	}
+	if !strings.Contains(out, "970  host") {
+		t.Errorf("remainder should be 1000-20-10:\n%s", out)
+	}
+}
+
+func TestBreakdownChainWalksRootToCwdWithoutDoubleCounting(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.root, "CLAUDE.md"), "x")
+	write(t, filepath.Join(src.home, ".claude", "CLAUDE.md"), "y")
+	chain := instructionChain(src.root, src.home, src.cwd)
+	n := 0
+	for _, p := range chain {
+		if p == filepath.Join(src.home, ".claude", "CLAUDE.md") {
+			n++
+		}
+	}
+	if n != 1 || chain[0] != filepath.Join(src.home, ".claude", "CLAUDE.md") || chain[1] != filepath.Join(src.root, "CLAUDE.md") {
+		t.Errorf("chain = %v", chain)
+	}
+}
+
+func TestBreakdownSkillCountsNameAndDescriptionNotBody(t *testing.T) {
+	src := fixture(t)
+	skill := filepath.Join(src.home, ".claude", "skills", "demo", "SKILL.md")
+	write(t, skill, "---\nname: demo\ndescription: "+strings.Repeat("d", 96)+"\n---\n"+strings.Repeat("BODY", 5000))
+	src.usage[skill] = ledger.AssetUsageSummary{Uses: 7}
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if !strings.Contains(out, "25  skill: demo  (7 use(s) recorded)") {
+		t.Errorf("want 25 tokens (100 chars) and 7 uses:\n%s", out)
+	}
+	if strings.Contains(out, "5000") || strings.Contains(out, "skill: demo  (0 use") {
+		t.Errorf("body counted or use count lost:\n%s", out)
+	}
+}
+
+func TestBreakdownMemoryIndexOnlyNotBodies(t *testing.T) {
+	src := fixture(t)
+	dir := filepath.Join(src.home, ".claude", "projects", asset.ProjectSlug(src.cwd), "memory")
+	write(t, filepath.Join(dir, "MEMORY.md"), strings.Repeat("m", 200))
+	write(t, filepath.Join(dir, "body.md"), strings.Repeat("z", 40000))
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if !strings.Contains(out, "50  memory index:") || strings.Contains(out, "body.md") || !strings.Contains(out, "950  host") {
+		t.Errorf("memory:\n%s", out)
+	}
+}
+
+func TestBreakdownNegativeRemainderShownNotClamped(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.home, ".claude", "CLAUDE.md"), strings.Repeat("a", 4000))
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 600, src)
+	if !strings.Contains(out, "-400  host and tools") || !strings.Contains(out, "estimates exceed the measurement") {
+		t.Errorf("negative remainder:\n%s", out)
+	}
+}
+
+func TestBreakdownPositiveRemainderHasNoNegativeNote(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.home, ".claude", "CLAUDE.md"), strings.Repeat("a", 400))
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 600, src)
+	if strings.Contains(out, "exceed") {
+		t.Errorf("unexpected note:\n%s", out)
+	}
+}

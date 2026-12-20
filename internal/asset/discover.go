@@ -104,6 +104,9 @@ func projectSlug(cwd string) string {
 	return strings.ReplaceAll(cwd, string(filepath.Separator), "-")
 }
 
+// ProjectSlug is projectSlug for callers outside this package.
+func ProjectSlug(cwd string) string { return projectSlug(cwd) }
+
 // Discover scans every location in locs and returns every asset found.
 // Order is not significant. A location that doesn't exist is skipped, not an
 // error, most users will have some but not all of these (design doc
