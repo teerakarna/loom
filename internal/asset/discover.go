@@ -101,8 +101,9 @@ func DefaultLocations(home, cwd string) Locations {
 // working directory to key its per-project state under ~/.claude/projects/
 // (observed empirically: every character that is not an ASCII letter or digit
 // becomes a hyphen, so "/.claude" is "--claude" and a space is a hyphen too).
-// Very long paths are truncated and hashed by Claude Code; that is not
-// reproduced, so such a path never matches its lane.
+// Not reproduced, so such a path never matches its lane: very long paths,
+// which Claude Code truncates and hashes, and characters outside the Basic
+// Multilingual Plane, which it may count as two.
 func projectSlug(cwd string) string {
 	return strings.Map(func(r rune) rune {
 		if r < 128 && (r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {

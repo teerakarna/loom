@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -211,5 +212,74 @@ func TestBreakdownUsageNotReadForOtherLane(t *testing.T) {
 	breakdown(t, "-somewhere-else", 1000, src)
 	if read {
 		t.Error("usage was read for a lane that gets no breakdown")
+	}
+}
+
+func TestBreakdownSymlinkedProjectSkillsDirListedOnce(t *testing.T) {
+	src := fixture(t)
+	home := filepath.Join(src.home, ".claude", "skills")
+	write(t, filepath.Join(home, "demo", "SKILL.md"), "---\nname: demo\ndescription: d\n---\n")
+	if err := os.MkdirAll(filepath.Join(src.cwd, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(home, filepath.Join(src.cwd, ".claude", "skills")); err != nil {
+		t.Fatal(err)
+	}
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if n := strings.Count(out, "skill: demo"); n != 1 {
+		t.Errorf("skill listed %d times through a symlinked dir:\n%s", n, out)
+	}
+}
+
+func TestBreakdownHomeSkillsBeforeProjectSkills(t *testing.T) {
+	src := fixture(t)
+	src.cwd = filepath.Join(src.root, "aaa")
+	write(t, filepath.Join(src.home, ".claude", "skills", "h", "SKILL.md"), "---\nname: h\ndescription: d\n---\n")
+	write(t, filepath.Join(src.cwd, ".claude", "skills", "p", "SKILL.md"), "---\nname: p\ndescription: d\n---\n")
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if h, p := strings.Index(out, "skill: h"), strings.Index(out, "skill: p"); h < 0 || p < 0 || h > p {
+		t.Errorf("want home skill before project skill:\n%s", out)
+	}
+}
+
+func TestBreakdownUsageErrorStillShowsEstimates(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.cwd, "CLAUDE.md"), "x")
+	src.usage = func() (map[string]ledger.AssetUsageSummary, error) { return nil, errors.New("locked") }
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if !strings.Contains(out, "instructions:") || !strings.Contains(out, "use counts unavailable, locked") {
+		t.Errorf("want estimates plus a usage note:\n%s", out)
+	}
+}
+
+func TestBreakdownUsageReadHasNoUnavailableNote(t *testing.T) {
+	src := fixture(t)
+	if out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src); strings.Contains(out, "unavailable") {
+		t.Errorf("unexpected unavailable note:\n%s", out)
+	}
+}
+
+func occupancyWithStart(lane string) ledger.OccupancyReport {
+	var r ledger.OccupancyReport
+	r.Context.Sessions = 1
+	r.Context.Starts = []ledger.SessionStart{{Lane: lane, Day: "2026-12-01", Tokens: 1000}}
+	return r
+}
+
+func TestOccupancyBreakdownErrorPrintsUnavailableAndContinues(t *testing.T) {
+	src := fixture(t)
+	src.err = errors.New("no cwd")
+	out, _ := captureStdout(t, func() error { printOccupancy(occupancyWithStart("-x"), "-x", &src); return nil })
+	if !strings.Contains(out, "Breakdown: unavailable, no cwd") || !strings.Contains(out, "Compaction:") {
+		t.Errorf("want unavailable line and the rest of the report:\n%s", out)
+	}
+}
+
+func TestOccupancyBreakdownOKHasNoUnavailableLine(t *testing.T) {
+	src := fixture(t)
+	lane := asset.ProjectSlug(src.cwd)
+	out, _ := captureStdout(t, func() error { printOccupancy(occupancyWithStart(lane), lane, &src); return nil })
+	if strings.Contains(out, "unavailable") || !strings.Contains(out, "Breakdown for this lane") || !strings.Contains(out, "Compaction:") {
+		t.Errorf("want a breakdown and the rest of the report:\n%s", out)
 	}
 }

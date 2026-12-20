@@ -74,24 +74,15 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 		rows = append(rows, r)
 		sum += estTokens(r.chars)
 	}
-	var seen []os.FileInfo
-	for _, p := range instructionChain(src.root, src.home, src.cwd) {
-		fi, err := os.Stat(p)
-		if err != nil || slices.ContainsFunc(seen, func(s os.FileInfo) bool { return os.SameFile(s, fi) }) {
-			continue
-		}
-		seen = append(seen, fi)
+	for _, p := range distinctExisting(instructionChain(src.root, src.home, src.cwd)) {
 		if n, ok := fileChars(p); ok {
 			add(breakdownRow{label: "instructions: " + p, chars: n})
 		}
 	}
 
-	usage, err := src.usage()
-	if err != nil {
-		return err
-	}
+	usage, usageErr := src.usage()
 	locs := asset.DefaultLocations(src.home, src.cwd)
-	skills, err := asset.Discover(asset.Locations{SkillDirs: slices.Compact(slices.Sorted(slices.Values(locs.SkillDirs)))})
+	skills, err := asset.Discover(asset.Locations{SkillDirs: distinctExisting(locs.SkillDirs)})
 	if err != nil {
 		return err
 	}
@@ -123,7 +114,26 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 	if rest < 0 {
 		_, _ = fmt.Fprintln(w, "    (negative: the estimates exceed the measurement)")
 	}
+	if usageErr != nil {
+		_, _ = fmt.Fprintf(w, "    (use counts unavailable, %v)\n", usageErr)
+	}
 	return nil
+}
+
+// distinctExisting keeps the paths that exist, in order, dropping any that
+// reach a file or directory already kept through another path (a symlink).
+func distinctExisting(paths []string) []string {
+	var kept []string
+	var seen []os.FileInfo
+	for _, p := range paths {
+		fi, err := os.Stat(p)
+		if err != nil || slices.ContainsFunc(seen, func(s os.FileInfo) bool { return os.SameFile(s, fi) }) {
+			continue
+		}
+		seen = append(seen, fi)
+		kept = append(kept, p)
+	}
+	return kept
 }
 
 func dateRange(first, last string) string {
