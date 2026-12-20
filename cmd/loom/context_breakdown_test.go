@@ -103,7 +103,7 @@ func TestBreakdownSkillCountsNameAndDescriptionNotBody(t *testing.T) {
 	write(t, skill, "---\nname: demo\ndescription: "+strings.Repeat("d", 96)+"\n---\n"+strings.Repeat("BODY", 5000))
 	src.usage[skill] = ledger.AssetUsageSummary{Uses: 7}
 	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
-	if !strings.Contains(out, "25  skill: demo  (7 use(s) recorded)") {
+	if !strings.Contains(out, "25  skill: demo  (7 use(s), all lanes)") {
 		t.Errorf("want 25 tokens (100 chars) and 7 uses:\n%s", out)
 	}
 	if strings.Contains(out, "5000") || strings.Contains(out, "skill: demo  (0 use") {
@@ -137,5 +137,29 @@ func TestBreakdownPositiveRemainderHasNoNegativeNote(t *testing.T) {
 	out := breakdown(t, asset.ProjectSlug(src.cwd), 600, src)
 	if strings.Contains(out, "exceed") {
 		t.Errorf("unexpected note:\n%s", out)
+	}
+}
+
+func TestBreakdownSymlinkedHomeCountsFileOnce(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.home, ".claude", "CLAUDE.md"), strings.Repeat("a", 400))
+	link := filepath.Join(src.root, "linkhome")
+	if err := os.Symlink(src.home, link); err != nil {
+		t.Fatal(err)
+	}
+	src.home = link
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if n := strings.Count(out, "instructions:"); n != 1 {
+		t.Errorf("one file reached by two paths counted %d times:\n%s", n, out)
+	}
+}
+
+func TestBreakdownDistinctFilesWithSameContentBothCounted(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.home, ".claude", "CLAUDE.md"), "same")
+	write(t, filepath.Join(src.cwd, "CLAUDE.md"), "same")
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if n := strings.Count(out, "instructions:"); n != 2 {
+		t.Errorf("two files counted %d times:\n%s", n, out)
 	}
 }

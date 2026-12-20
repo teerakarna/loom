@@ -69,7 +69,13 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 		rows = append(rows, r)
 		sum += estTokens(r.chars)
 	}
+	var seen []os.FileInfo
 	for _, p := range instructionChain(src.root, src.home, src.cwd) {
+		fi, err := os.Stat(p)
+		if err != nil || slices.ContainsFunc(seen, func(s os.FileInfo) bool { return os.SameFile(s, fi) }) {
+			continue
+		}
+		seen = append(seen, fi)
 		if n, ok := fileChars(p); ok {
 			add(breakdownRow{label: "instructions: " + p, chars: n})
 		}
@@ -87,7 +93,7 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 		add(breakdownRow{
 			label:  "skill: " + a.Name,
 			chars:  len([]rune(a.Name)) + len([]rune(a.Description)),
-			suffix: fmt.Sprintf("  (%d use(s) recorded)", src.usage[a.Path].Uses),
+			suffix: fmt.Sprintf("  (%d use(s), all lanes)", src.usage[a.Path].Uses),
 		})
 	}
 
