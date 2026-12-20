@@ -90,10 +90,14 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 		if a.Kind != asset.KindSkill {
 			continue
 		}
+		suffix := "  (uses unknown)"
+		if usageErr == nil {
+			suffix = fmt.Sprintf("  (%d use(s), all lanes)", usesOf(a.Path, usage))
+		}
 		add(breakdownRow{
 			label:  "skill: " + a.Name,
 			chars:  len([]rune(a.Name)) + len([]rune(a.Description)),
-			suffix: fmt.Sprintf("  (%d use(s), all lanes)", usage[a.Path].Uses),
+			suffix: suffix,
 		})
 	}
 
@@ -134,6 +138,25 @@ func distinctExisting(paths []string) []string {
 		kept = append(kept, p)
 	}
 	return kept
+}
+
+// usesOf sums the uses recorded under path and under any other path that
+// reaches the same file, since the ledger may have attributed a skill to the
+// path that distinctExisting dropped.
+func usesOf(path string, usage map[string]ledger.AssetUsageSummary) int {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return usage[path].Uses
+	}
+	n := 0
+	for p, u := range usage {
+		if p == path {
+			n += u.Uses
+		} else if other, err := os.Stat(p); err == nil && os.SameFile(fi, other) {
+			n += u.Uses
+		}
+	}
+	return n
 }
 
 func dateRange(first, last string) string {

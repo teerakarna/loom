@@ -283,3 +283,42 @@ func TestOccupancyBreakdownOKHasNoUnavailableLine(t *testing.T) {
 		t.Errorf("want a breakdown and the rest of the report:\n%s", out)
 	}
 }
+
+func TestBreakdownUsesRecordedUnderSymlinkedPathAreCounted(t *testing.T) {
+	src := fixture(t)
+	home := filepath.Join(src.home, ".claude", "skills")
+	write(t, filepath.Join(home, "demo", "SKILL.md"), "---\nname: demo\ndescription: d\n---\n")
+	if err := os.MkdirAll(filepath.Join(src.cwd, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(src.cwd, ".claude", "skills")
+	if err := os.Symlink(home, link); err != nil {
+		t.Fatal(err)
+	}
+	src.usage = usageOf(map[string]ledger.AssetUsageSummary{filepath.Join(link, "demo", "SKILL.md"): {Uses: 12}})
+	if out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src); !strings.Contains(out, "(12 use(s), all lanes)") {
+		t.Errorf("uses recorded under the symlinked path were lost:\n%s", out)
+	}
+}
+
+func TestBreakdownUsesOfAnotherSkillNotCounted(t *testing.T) {
+	src := fixture(t)
+	skills := filepath.Join(src.home, ".claude", "skills")
+	write(t, filepath.Join(skills, "a", "SKILL.md"), "---\nname: a\ndescription: d\n---\n")
+	write(t, filepath.Join(skills, "b", "SKILL.md"), "---\nname: b\ndescription: d\n---\n")
+	src.usage = usageOf(map[string]ledger.AssetUsageSummary{filepath.Join(skills, "b", "SKILL.md"): {Uses: 5}})
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if !strings.Contains(out, "skill: a  (0 use(s), all lanes)") || !strings.Contains(out, "skill: b  (5 use(s), all lanes)") {
+		t.Errorf("uses leaked between skills:\n%s", out)
+	}
+}
+
+func TestBreakdownUsageErrorShowsUnknownNotZero(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.home, ".claude", "skills", "demo", "SKILL.md"), "---\nname: demo\ndescription: d\n---\n")
+	src.usage = func() (map[string]ledger.AssetUsageSummary, error) { return nil, errors.New("locked") }
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if !strings.Contains(out, "skill: demo  (uses unknown)") || strings.Contains(out, "0 use(s)") {
+		t.Errorf("want uses unknown, not a zero:\n%s", out)
+	}
+}
