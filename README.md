@@ -88,6 +88,7 @@ loom report     # ingest ~/.claude/projects, print a cost/usage report
 loom report --by week   # the same, plus weighted cost per UTC day, week or month
 loom ingest     # the same ingest, printing nothing (for hooks and scripts)
 loom status     # what Loom knows, how stale it is, and what it cannot answer
+loom context    # what fills the context window; --lane <lane> also breaks down what a session starts with
 loom advise "task text"   # recommend which skills/agents/plans fit, plus a model/effort choice
 ```
 
