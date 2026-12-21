@@ -164,7 +164,7 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 		_, _ = fmt.Fprintln(w, "    (negative: the estimates exceed the measurement)")
 	}
 	if counted {
-		_, _ = fmt.Fprintln(w, "    (use counts can miss sessions loom read before it catalogued the skill, so a 0 is not proof of no use)")
+		_, _ = fmt.Fprintln(w, "    (use counts can miss sessions loom read before it catalogued the skill, and runs typed as /name, so a 0 is not proof of no use)")
 	}
 	if untracked {
 		_, _ = fmt.Fprintln(w, "    (uses not tracked: loom has not catalogued that skill, so its uses were not recorded; `loom advise` catalogues it, for sessions read after that)")

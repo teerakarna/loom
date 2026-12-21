@@ -1978,7 +1978,8 @@ measurement. Only the lane of the directory loom runs from gets a breakdown, sin
 never turned back into a path. Two of Claude Code's documented limits are applied: a skill's
 description and `when_to_use` are cut at 1,536 characters together, and `MEMORY.md` at 200 lines or
 25KB. A skill missing from `assets` shows "uses not tracked", never 0, because ingest drops uses of
-skills it does not know. A catalogued skill's count can still miss uses from before it was catalogued.
+skills it does not know. A catalogued skill's count can still miss uses from before it was catalogued,
+and runs the user typed as `/name`: ingest reads only `Skill` tool calls and file touches.
 Not counted, so part of the remainder: `CLAUDE.local.md`, `.claude/rules`, `@imports` and plugin
 skills. Not modelled: the listing's overall size budget, `disable-model-invocation`, and the memory
 directory that a repo's subdirectories and worktrees share.
