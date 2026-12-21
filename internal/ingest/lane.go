@@ -41,9 +41,10 @@ func LaneFromPath(root, path string) string {
 
 // LaneDisplay shortens a lane for display. Lanes are slugged absolute paths
 // ("-Users-bertie-projects-personal-dotfiles"), which are faithful but wide.
-// The slug is never un-slugged: the slugging replaces every separator with a
-// hyphen, so a directory name containing a hyphen is indistinguishable from a
-// separator and reversing it would invent paths that do not exist.
+// The slug is never un-slugged: the slugging replaces every character that is
+// not an ASCII letter or digit with a hyphen (see asset.projectSlug), so a
+// directory name containing a hyphen is indistinguishable from a separator and
+// reversing it would invent paths that do not exist.
 func LaneDisplay(lane string) string {
 	if lane == "" {
 		return "(unattributed)"
