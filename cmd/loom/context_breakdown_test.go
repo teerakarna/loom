@@ -336,7 +336,7 @@ func TestBreakdownUntrackedSkillIsNotShownAsZeroUses(t *testing.T) {
 	src := fixture(t)
 	write(t, filepath.Join(src.home, ".claude", "skills", "demo", "SKILL.md"), "---\nname: demo\ndescription: d\n---\n")
 	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
-	if !strings.Contains(out, "skill: demo  (uses not tracked)") || !strings.Contains(out, "`loom advise` catalogues it") || strings.Contains(out, "0 use(s)") {
+	if !strings.Contains(out, "skill: demo  (uses not tracked)") || !strings.Contains(out, "`loom advise` catalogues it") || strings.Contains(out, "0 use(s)") || strings.Contains(out, "not proof of no use") {
 		t.Errorf("want not tracked, not a zero:\n%s", out)
 	}
 }
@@ -347,8 +347,8 @@ func TestBreakdownTrackedSkillWithNoUsesShowsZero(t *testing.T) {
 	write(t, skill, "---\nname: demo\ndescription: d\n---\n")
 	src.tracked = trackedOf(skill)
 	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
-	if !strings.Contains(out, "skill: demo  (0 use(s), all lanes)") || strings.Contains(out, "not tracked") {
-		t.Errorf("a tracked skill with no uses is a real zero:\n%s", out)
+	if !strings.Contains(out, "skill: demo  (0 use(s), all lanes)") || !strings.Contains(out, "not proof of no use") || strings.Contains(out, "not tracked") {
+		t.Errorf("a tracked skill with no recorded uses shows 0 and says what it can miss:\n%s", out)
 	}
 }
 

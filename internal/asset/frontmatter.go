@@ -114,3 +114,27 @@ func firstHeading(path string) string {
 	}
 	return ""
 }
+
+// firstBodyLine returns the first non-empty line of path after its frontmatter
+// block, or of the whole file when it has no closed block.
+func firstBodyLine(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	lines := strings.Split(string(b), "\n")
+	if strings.TrimSpace(lines[0]) == "---" {
+		for i, l := range lines[1:] {
+			if strings.TrimSpace(l) == "---" {
+				lines = lines[i+2:]
+				break
+			}
+		}
+	}
+	for _, l := range lines {
+		if l = strings.TrimSpace(l); l != "" {
+			return l
+		}
+	}
+	return ""
+}

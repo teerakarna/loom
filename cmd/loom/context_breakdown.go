@@ -114,7 +114,7 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 	if usageErr == nil {
 		tracked, usageErr = src.tracked()
 	}
-	untracked := false
+	counted, untracked := false, false
 	locs := asset.DefaultLocations(src.home, src.cwd)
 	skills, err := asset.Discover(asset.Locations{SkillDirs: distinctExisting(locs.SkillDirs)})
 	if err != nil {
@@ -128,6 +128,7 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 		if usageErr == nil {
 			if n := usesOf(a.Path, usage); n > 0 || isTracked(a.Path, tracked) {
 				suffix = fmt.Sprintf("  (%d use(s), all lanes)", n)
+				counted = true
 			} else {
 				suffix = "  (uses not tracked)"
 				untracked = true
@@ -162,8 +163,11 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 	if rest < 0 {
 		_, _ = fmt.Fprintln(w, "    (negative: the estimates exceed the measurement)")
 	}
+	if counted {
+		_, _ = fmt.Fprintln(w, "    (use counts can miss sessions loom read before it catalogued the skill, so a 0 is not proof of no use)")
+	}
 	if untracked {
-		_, _ = fmt.Fprintln(w, "    (uses not tracked: loom has not catalogued that skill, so its uses were not recorded; `loom advise` catalogues it)")
+		_, _ = fmt.Fprintln(w, "    (uses not tracked: loom has not catalogued that skill, so its uses were not recorded; `loom advise` catalogues it, for sessions read after that)")
 	}
 	if usageErr != nil {
 		_, _ = fmt.Fprintf(w, "    (use counts unavailable, %v)\n", usageErr)

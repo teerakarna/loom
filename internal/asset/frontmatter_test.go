@@ -56,3 +56,18 @@ func TestStoredDescriptionKeepsItsOwnCap(t *testing.T) {
 		t.Errorf("stored description is %d runes, want %d", n, maxDescriptionRunes)
 	}
 }
+
+func TestSkillListingTextWithoutDescriptionUsesFirstBodyLine(t *testing.T) {
+	for _, tc := range []struct{ name, body, want string }{
+		{"paragraph before a heading", "---\n# a comment\nname: demo\n---\n\nFirst line.\n# Title\n", "First line."},
+		{"no frontmatter", "\nFirst line.\n", "First line."},
+		{"nothing after the frontmatter", "---\nname: demo\n---\n", ""},
+		{"a description wins", "---\ndescription: does x\n---\nFirst line.\n", "does x"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := SkillListingText(skillFile(t, tc.body)); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

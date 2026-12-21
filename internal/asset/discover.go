@@ -307,13 +307,14 @@ func assetFromFile(path, fallbackName, kind string) Asset {
 const maxListingRunes = 1536
 
 // SkillListingText is what the skill at path adds to that listing besides its
-// name. Unlike Asset.Description it is not cut at maxDescriptionRunes, so it
+// name. With no description Claude Code lists the first non-empty line of the
+// body, so that is counted instead, not the heading Description uses. Unlike Asset.Description it is not cut at maxDescriptionRunes, so it
 // is for measuring only: never store it or serve it.
 func SkillListingText(path string) string {
 	fm := readFrontmatter(path)
 	text := fm.Description
 	if text == "" {
-		text = firstHeading(path)
+		text = firstBodyLine(path)
 	}
 	if fm.WhenToUse != "" {
 		text = strings.TrimSpace(text + " " + fm.WhenToUse)
