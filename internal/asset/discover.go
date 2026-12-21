@@ -99,10 +99,22 @@ func DefaultLocations(home, cwd string) Locations {
 
 // projectSlug reproduces the slug Claude Code derives from a project's
 // working directory to key its per-project state under ~/.claude/projects/
-// (observed empirically: every path separator becomes a hyphen).
+// (observed empirically: every character that is not an ASCII letter or digit
+// becomes a hyphen, so "/.claude" is "--claude" and a space is a hyphen too).
+// Not reproduced, so such a path never matches its lane: very long paths,
+// which Claude Code truncates and hashes, and characters outside the Basic
+// Multilingual Plane, which it may count as two.
 func projectSlug(cwd string) string {
-	return strings.ReplaceAll(cwd, string(filepath.Separator), "-")
+	return strings.Map(func(r rune) rune {
+		if r < 128 && (r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9') {
+			return r
+		}
+		return '-'
+	}, cwd)
 }
+
+// ProjectSlug is projectSlug for callers outside this package.
+func ProjectSlug(cwd string) string { return projectSlug(cwd) }
 
 // Discover scans every location in locs and returns every asset found.
 // Order is not significant. A location that doesn't exist is skipped, not an
@@ -287,6 +299,27 @@ func assetFromFile(path, fallbackName, kind string) Asset {
 		Kind: kind, Path: path, Name: name, OnDiskName: fallbackName,
 		Description: truncate(desc, maxDescriptionRunes),
 	}
+}
+
+// maxListingRunes is where Claude Code cuts a skill's description and
+// when_to_use, taken together, in the listing every session loads
+// (https://code.claude.com/docs/en/skills, checked 2026-12-21).
+const maxListingRunes = 1536
+
+// SkillListingText is what the skill at path adds to that listing besides its
+// name. With no description Claude Code lists the first non-empty line of the
+// body, so that is counted instead, not the heading Description uses. Unlike Asset.Description it is not cut at maxDescriptionRunes, so it
+// is for measuring only: never store it or serve it.
+func SkillListingText(path string) string {
+	fm := readFrontmatter(path)
+	text := fm.Description
+	if text == "" {
+		text = firstBodyLine(path)
+	}
+	if fm.WhenToUse != "" {
+		text = strings.TrimSpace(text + " " + fm.WhenToUse)
+	}
+	return truncate(text, maxListingRunes)
 }
 
 // truncate returns s unchanged if it's within max runes, or its first

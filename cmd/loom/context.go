@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"os"
 	"slices"
 
 	"github.com/teerakarna/loom/internal/ingest"
@@ -42,11 +43,19 @@ func runContext(args []string) error {
 	if err != nil {
 		return err
 	}
-	printOccupancy(r, lane)
+	var src *breakdownSource
+	if lane != "" {
+		s := newBreakdownSource(db.UsageSummary, func() (map[string]bool, error) {
+			l, err := db.BuildAssetLookup()
+			return l.Paths, err
+		})
+		src = &s
+	}
+	printOccupancy(r, lane, src)
 	return nil
 }
 
-func printOccupancy(r ledger.OccupancyReport, lane string) {
+func printOccupancy(r ledger.OccupancyReport, lane string, src *breakdownSource) {
 	if lane != "" {
 		fmt.Printf("Lane: %s\n\n", ingest.LaneDisplay(lane))
 	}
@@ -78,6 +87,13 @@ func printOccupancy(r ledger.OccupancyReport, lane string) {
 	fmt.Println()
 	printContextSize(r.Context)
 	printStartingContext(r.Context, lane)
+	if lane != "" && src != nil && len(r.Context.Starts) > 0 {
+		all := groupStarts(r.Context.Starts, func(ledger.SessionStart) string { return "all" })[0]
+		first, last := startRange(r.Context.Starts)
+		if err := printBreakdown(os.Stdout, lane, all.median(), first, last, *src); err != nil {
+			fmt.Printf("\n  Breakdown: unavailable, %v\n", err)
+		}
+	}
 
 	fmt.Println()
 	if r.CompactionCount == 0 {

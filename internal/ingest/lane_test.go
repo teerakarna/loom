@@ -40,9 +40,10 @@ func TestLaneDisplay(t *testing.T) {
 	}
 }
 
-// A lane slug is never un-slugged. Slugging replaces every separator with a
-// hyphen, so a directory whose name contains a hyphen is indistinguishable
-// from a separator, and reversing it would invent paths that never existed.
+// A lane slug is never un-slugged. Slugging replaces every character that is
+// not an ASCII letter or digit with a hyphen, so a directory whose name
+// contains a hyphen is indistinguishable from a separator, and reversing it
+// would invent paths that never existed.
 func TestLaneDisplayDoesNotInventPaths(t *testing.T) {
 	got := LaneDisplay("-home-u-my-repo")
 	if got != ".../my/repo" {
