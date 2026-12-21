@@ -301,6 +301,26 @@ func assetFromFile(path, fallbackName, kind string) Asset {
 	}
 }
 
+// maxListingRunes is where Claude Code cuts a skill's description and
+// when_to_use, taken together, in the listing every session loads
+// (https://code.claude.com/docs/en/skills, checked 2026-12-21).
+const maxListingRunes = 1536
+
+// SkillListingText is what the skill at path adds to that listing besides its
+// name. Unlike Asset.Description it is not cut at maxDescriptionRunes, so it
+// is for measuring only: never store it or serve it.
+func SkillListingText(path string) string {
+	fm := readFrontmatter(path)
+	text := fm.Description
+	if text == "" {
+		text = firstHeading(path)
+	}
+	if fm.WhenToUse != "" {
+		text = strings.TrimSpace(text + " " + fm.WhenToUse)
+	}
+	return truncate(text, maxListingRunes)
+}
+
 // truncate returns s unchanged if it's within max runes, or its first
 // max-1 runes plus an ellipsis otherwise. Operates on runes, not bytes, so a
 // multi-byte character is never split.

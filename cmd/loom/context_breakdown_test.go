@@ -31,11 +31,19 @@ func fixture(t *testing.T) breakdownSource {
 	if err := os.MkdirAll(cwd, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return breakdownSource{root: root, home: home, cwd: cwd, usage: usageOf(nil)}
+	return breakdownSource{root: root, home: home, cwd: cwd, usage: usageOf(nil), tracked: trackedOf()}
 }
 
 func usageOf(m map[string]ledger.AssetUsageSummary) func() (map[string]ledger.AssetUsageSummary, error) {
 	return func() (map[string]ledger.AssetUsageSummary, error) { return m, nil }
+}
+
+func trackedOf(paths ...string) func() (map[string]bool, error) {
+	m := map[string]bool{}
+	for _, p := range paths {
+		m[p] = true
+	}
+	return func() (map[string]bool, error) { return m, nil }
 }
 
 func breakdown(t *testing.T, lane string, measured int64, src breakdownSource) string {
@@ -307,6 +315,7 @@ func TestBreakdownUsesOfAnotherSkillNotCounted(t *testing.T) {
 	write(t, filepath.Join(skills, "a", "SKILL.md"), "---\nname: a\ndescription: d\n---\n")
 	write(t, filepath.Join(skills, "b", "SKILL.md"), "---\nname: b\ndescription: d\n---\n")
 	src.usage = usageOf(map[string]ledger.AssetUsageSummary{filepath.Join(skills, "b", "SKILL.md"): {Uses: 5}})
+	src.tracked = trackedOf(filepath.Join(skills, "a", "SKILL.md"), filepath.Join(skills, "b", "SKILL.md"))
 	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
 	if !strings.Contains(out, "skill: a  (0 use(s), all lanes)") || !strings.Contains(out, "skill: b  (5 use(s), all lanes)") {
 		t.Errorf("uses leaked between skills:\n%s", out)
@@ -320,5 +329,99 @@ func TestBreakdownUsageErrorShowsUnknownNotZero(t *testing.T) {
 	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
 	if !strings.Contains(out, "skill: demo  (uses unknown)") || strings.Contains(out, "0 use(s)") {
 		t.Errorf("want uses unknown, not a zero:\n%s", out)
+	}
+}
+
+func TestBreakdownUntrackedSkillIsNotShownAsZeroUses(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.home, ".claude", "skills", "demo", "SKILL.md"), "---\nname: demo\ndescription: d\n---\n")
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if !strings.Contains(out, "skill: demo  (uses not tracked)") || !strings.Contains(out, "`loom advise` catalogues it") || strings.Contains(out, "0 use(s)") {
+		t.Errorf("want not tracked, not a zero:\n%s", out)
+	}
+}
+
+func TestBreakdownTrackedSkillWithNoUsesShowsZero(t *testing.T) {
+	src := fixture(t)
+	skill := filepath.Join(src.home, ".claude", "skills", "demo", "SKILL.md")
+	write(t, skill, "---\nname: demo\ndescription: d\n---\n")
+	src.tracked = trackedOf(skill)
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if !strings.Contains(out, "skill: demo  (0 use(s), all lanes)") || strings.Contains(out, "not tracked") {
+		t.Errorf("a tracked skill with no uses is a real zero:\n%s", out)
+	}
+}
+
+func TestBreakdownSkillTrackedThroughSymlinkShowsZero(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.home, ".claude", "skills", "demo", "SKILL.md"), "---\nname: demo\ndescription: d\n---\n")
+	link := filepath.Join(src.root, "linkhome")
+	if err := os.Symlink(src.home, link); err != nil {
+		t.Fatal(err)
+	}
+	src.tracked = trackedOf(filepath.Join(link, ".claude", "skills", "demo", "SKILL.md"))
+	if out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src); !strings.Contains(out, "(0 use(s), all lanes)") {
+		t.Errorf("want tracked through the symlinked path:\n%s", out)
+	}
+}
+
+func TestBreakdownTrackedErrorShowsUnknown(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.home, ".claude", "skills", "demo", "SKILL.md"), "---\nname: demo\ndescription: d\n---\n")
+	src.tracked = func() (map[string]bool, error) { return nil, errors.New("locked") }
+	out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src)
+	if !strings.Contains(out, "(uses unknown)") || strings.Contains(out, "not tracked") {
+		t.Errorf("want uses unknown:\n%s", out)
+	}
+}
+
+func TestBreakdownLongSkillDescriptionCountedPastTheStoredCap(t *testing.T) {
+	src := fixture(t)
+	write(t, filepath.Join(src.home, ".claude", "skills", "demo", "SKILL.md"), "---\nname: demo\ndescription: "+strings.Repeat("d", 1196)+"\n---\n")
+	if out := breakdown(t, asset.ProjectSlug(src.cwd), 1000, src); !strings.Contains(out, "     300  skill: demo") {
+		t.Errorf("want 300 tokens (1200 chars):\n%s", out)
+	}
+}
+
+func TestBreakdownMemoryIndexCountsOnlyWhatLoads(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want string
+		cut              bool
+	}{
+		{"exactly 200 lines", strings.Repeat("abc\n", 200), "     200  memory index:", false},
+		{"201 lines", strings.Repeat("abc\n", 201), "     200  memory index:", true},
+		{"400 lines", strings.Repeat("abc\n", 400), "     200  memory index:", true},
+		{"200 lines, no final newline", strings.Repeat("abc\n", 199) + "abc", "     199  memory index:", false},
+		{"few lines over 25KB", strings.Repeat("m", 30000), "    6400  memory index:", true},
+		{"both limits", strings.Repeat(strings.Repeat("m", 199)+"\n", 300), "    6400  memory index:", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := fixture(t)
+			write(t, filepath.Join(src.home, ".claude", "projects", asset.ProjectSlug(src.cwd), "memory", "MEMORY.md"), tc.body)
+			out := breakdown(t, asset.ProjectSlug(src.cwd), 10000, src)
+			if !strings.Contains(out, tc.want) || strings.Contains(out, "only the first 200 lines") != tc.cut {
+				t.Errorf("want %q, cut note %v:\n%s", tc.want, tc.cut, out)
+			}
+		})
+	}
+}
+
+func TestBreakdownSourceResolvesSymlinkedCwd(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, link := filepath.Join(root, "proj"), filepath.Join(root, "link")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, from := range []string{dir, link} {
+		t.Chdir(from)
+		if src := newBreakdownSource(usageOf(nil), trackedOf()); src.err != nil || src.cwd != dir {
+			t.Errorf("from %s: cwd = %q, err = %v, want %q", from, src.cwd, src.err, dir)
+		}
 	}
 }

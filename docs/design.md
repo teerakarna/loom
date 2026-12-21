@@ -1967,8 +1967,21 @@ size. A session that continues an earlier one is left NULL, never 0: one holding
 or one opening on a compaction summary. The first is what resumed files looked like on disk, the
 second is defensive, since no such file has been seen. A fork cannot be told apart and counts with
 its parent's start. Feature version 6 re-reads every session once. The figure is measured and mostly
-the host's own prompt and tools. Splitting it into estimated parts per asset (#151, step 4) is not
-built.
+the host's own prompt and tools.
+
+**Added 2026-12-21: what the starting context is made of (#151, step 4).** `loom context --lane`
+splits the lane's measured median into chars/4 estimates of what loom can see: each `CLAUDE.md` in
+the chain, each skill's name and listing text, and the part of `MEMORY.md` that loads. The total is
+measured and the parts are estimates from current files, and the output says which is which. What is
+left is one row, host and tools, shown negative rather than clamped when the estimates exceed the
+measurement. Only the lane of the directory loom runs from gets a breakdown, since a lane slug is
+never turned back into a path. Two of Claude Code's documented limits are applied: a skill's
+description and `when_to_use` are cut at 1,536 characters together, and `MEMORY.md` at 200 lines or
+25KB. A skill missing from `assets` shows "uses not tracked", never 0, because ingest drops uses of
+skills it does not know. A catalogued skill's count can still miss uses from before it was catalogued.
+Not counted, so part of the remainder: `CLAUDE.local.md`, `.claude/rules`, `@imports` and plugin
+skills. Not modelled: the listing's overall size budget, `disable-model-invocation`, and the memory
+directory that a repo's subdirectories and worktrees share.
 
 #### B7c. Promotion rules as read-only proposals (#41) - BUILT 2026-09-22
 

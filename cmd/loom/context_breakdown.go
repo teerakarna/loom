@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -13,11 +14,14 @@ import (
 
 // breakdownSource is where the starting-context breakdown looks. root, home and
 // cwd are injected so a test never reads the real machine. err is why the
-// source could not be resolved; usage is read only once the lane matches.
+// source could not be resolved; usage and tracked are read only once the lane
+// matches. tracked is the asset paths the ledger knows: a use of any other
+// skill is dropped at ingest, so its count is unknown, not zero.
 type breakdownSource struct {
 	root, home, cwd string
 	err             error
 	usage           func() (map[string]ledger.AssetUsageSummary, error)
+	tracked         func() (map[string]bool, error)
 }
 
 type breakdownRow struct {
@@ -46,6 +50,31 @@ func instructionChain(root, home, cwd string) []string {
 		}
 	}
 	return paths
+}
+
+// Claude Code loads only the start of MEMORY.md: this many lines or bytes,
+// whichever comes first (https://code.claude.com/docs/en/memory, checked
+// 2026-12-21). The docs say "25KB"; 1024 bytes to the KB is an assumption.
+const (
+	memoryIndexLines = 200
+	memoryIndexBytes = 25 * 1024
+)
+
+// memoryIndexChars counts the part of a MEMORY.md that loads at session start,
+// and reports whether that is less than the whole file.
+func memoryIndexChars(path string) (chars int, cut, ok bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0, false, false
+	}
+	loaded := b
+	if lines := bytes.SplitAfterN(b, []byte("\n"), memoryIndexLines+1); len(lines) > memoryIndexLines {
+		loaded = b[:len(b)-len(lines[memoryIndexLines])]
+	}
+	if len(loaded) > memoryIndexBytes {
+		loaded = loaded[:memoryIndexBytes]
+	}
+	return len([]rune(string(loaded))), len(loaded) < len(b), true
 }
 
 func fileChars(path string) (int, bool) {
@@ -81,6 +110,11 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 	}
 
 	usage, usageErr := src.usage()
+	var tracked map[string]bool
+	if usageErr == nil {
+		tracked, usageErr = src.tracked()
+	}
+	untracked := false
 	locs := asset.DefaultLocations(src.home, src.cwd)
 	skills, err := asset.Discover(asset.Locations{SkillDirs: distinctExisting(locs.SkillDirs)})
 	if err != nil {
@@ -92,19 +126,28 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 		}
 		suffix := "  (uses unknown)"
 		if usageErr == nil {
-			suffix = fmt.Sprintf("  (%d use(s), all lanes)", usesOf(a.Path, usage))
+			if n := usesOf(a.Path, usage); n > 0 || isTracked(a.Path, tracked) {
+				suffix = fmt.Sprintf("  (%d use(s), all lanes)", n)
+			} else {
+				suffix = "  (uses not tracked)"
+				untracked = true
+			}
 		}
 		add(breakdownRow{
 			label:  "skill: " + a.Name,
-			chars:  len([]rune(a.Name)) + len([]rune(a.Description)),
+			chars:  len([]rune(a.Name)) + len([]rune(asset.SkillListingText(a.Path))),
 			suffix: suffix,
 		})
 	}
 
 	for _, d := range locs.MemoryDirs {
 		p := filepath.Join(d, "MEMORY.md")
-		if n, ok := fileChars(p); ok {
-			add(breakdownRow{label: "memory index: " + p, chars: n})
+		if n, cut, ok := memoryIndexChars(p); ok {
+			suffix := ""
+			if cut {
+				suffix = "  (only the first 200 lines or 25KB load)"
+			}
+			add(breakdownRow{label: "memory index: " + p, chars: n, suffix: suffix})
 		}
 	}
 
@@ -115,8 +158,12 @@ func printBreakdown(w io.Writer, lane string, measured int64, first, last string
 	}
 	rest := int(measured) - sum
 	_, _ = fmt.Fprintf(w, "    %8d  host and tools, not attributable (measured median minus the estimates above)\n", rest)
+	_, _ = fmt.Fprintln(w, "    (that row also holds any CLAUDE.local.md, .claude/rules, @imports and plugin skills, which are not counted here)")
 	if rest < 0 {
 		_, _ = fmt.Fprintln(w, "    (negative: the estimates exceed the measurement)")
+	}
+	if untracked {
+		_, _ = fmt.Fprintln(w, "    (uses not tracked: loom has not catalogued that skill, so its uses were not recorded; `loom advise` catalogues it)")
 	}
 	if usageErr != nil {
 		_, _ = fmt.Fprintf(w, "    (use counts unavailable, %v)\n", usageErr)
@@ -159,6 +206,24 @@ func usesOf(path string, usage map[string]ledger.AssetUsageSummary) int {
 	return n
 }
 
+// isTracked reports whether the ledger knows path, or another path that
+// reaches the same file.
+func isTracked(path string, tracked map[string]bool) bool {
+	if tracked[path] {
+		return true
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	for p := range tracked {
+		if other, err := os.Stat(p); err == nil && os.SameFile(fi, other) {
+			return true
+		}
+	}
+	return false
+}
+
 func dateRange(first, last string) string {
 	if first == "" {
 		return "undated"
@@ -185,11 +250,19 @@ func startRange(starts []ledger.SessionStart) (first, last string) {
 	return first, last
 }
 
-func newBreakdownSource(usage func() (map[string]ledger.AssetUsageSummary, error)) breakdownSource {
-	src := breakdownSource{root: string(filepath.Separator), usage: usage}
+// newBreakdownSource resolves symlinks in the working directory: Claude Code
+// names a lane after the resolved path (observed: /tmp on macOS gives
+// "-private-tmp"), while os.Getwd keeps the path as it was typed.
+func newBreakdownSource(usage func() (map[string]ledger.AssetUsageSummary, error), tracked func() (map[string]bool, error)) breakdownSource {
+	src := breakdownSource{root: string(filepath.Separator), usage: usage, tracked: tracked}
 	if src.home, src.err = os.UserHomeDir(); src.err != nil {
 		return src
 	}
-	src.cwd, src.err = os.Getwd()
+	if src.cwd, src.err = os.Getwd(); src.err != nil {
+		return src
+	}
+	if resolved, err := filepath.EvalSymlinks(src.cwd); err == nil {
+		src.cwd = resolved
+	}
 	return src
 }

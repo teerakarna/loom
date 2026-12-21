@@ -45,7 +45,10 @@ func runContext(args []string) error {
 	}
 	var src *breakdownSource
 	if lane != "" {
-		s := newBreakdownSource(db.UsageSummary)
+		s := newBreakdownSource(db.UsageSummary, func() (map[string]bool, error) {
+			l, err := db.BuildAssetLookup()
+			return l.Paths, err
+		})
 		src = &s
 	}
 	printOccupancy(r, lane, src)
